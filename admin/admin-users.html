@@ -1016,8 +1016,8 @@
       const tb = u.tbBalance ?? 0;
       const ci = u.totalCheckIns ?? 0;
       return `<tr onclick="openUser('${u.id}')">
-        <td class="td-gold">${truncate(u.nickname || '(no nickname)', 20)}</td>
-        <td class="td-muted">${truncate(u.email || '—', 28)}</td>
+        <td class="td-gold">${escHtml(truncate(u.nickname || '(no nickname)', 20))}</td>
+        <td class="td-muted">${escHtml(truncate(u.email || '—', 28))}</td>
         <td>${fmt(tb)}</td>
         <td ${ci > 500 ? 'class="td-red"' : ''}>${fmt(ci)}</td>
         <td>${u.propCount || 0}</td>
@@ -1144,7 +1144,7 @@
 
         <div class="edit-row">
           <span class="edit-label">Nickname</span>
-          <input class="edit-input" id="edit-nickname" type="text" value="${user.nickname||''}" placeholder="nickname">
+          <input class="edit-input" id="edit-nickname" type="text" value="${escHtml(user.nickname||'')}" placeholder="nickname">
           <button class="edit-save-btn" onclick="saveField('${uid}','nickname','edit-nickname','text','ok-nickname','err-nickname')">Save</button>
           <span class="save-ok" id="ok-nickname">✓</span>
           <span class="save-err" id="err-nickname">✗</span>
@@ -1183,7 +1183,7 @@
         <div class="modal-section-title">Account Email</div>
         <div class="edit-row" style="margin-bottom:10px;">
           <span class="edit-label">Current</span>
-          <span style="flex:1;font-size:13px;">${user.email || '—'}</span>
+          <span style="flex:1;font-size:13px;">${escHtml(user.email || '—')}</span>
           ${renderEmailVerifiedBadge(user)}
         </div>
         <div class="edit-row">

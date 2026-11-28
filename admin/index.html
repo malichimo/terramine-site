@@ -997,6 +997,10 @@
     return new Date(ms).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'2-digit' });
   }
 
+  function escHtml(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
   function truncate(s, n) {
     if (!s) return '—';
     return s.length > n ? s.substring(0, n) + '…' : s;
@@ -1170,7 +1174,7 @@
       document.getElementById('signupsBody').innerHTML = recentUsers.map((u, i) => `
         <tr>
           <td class="td-muted">${shortDate(u.createdAt)}</td>
-          <td>${truncate(u.email || '—', 28)}</td>
+          <td>${escHtml(truncate(u.email || '—', 28))}</td>
           <td class="td-gold">${fmt(u.tbBalance || 0)}</td>
           <td>${recentPropCounts[i] || 0}</td>
           <td>${u.totalCheckIns || 0}</td>
@@ -1463,8 +1467,8 @@
       document.getElementById('atRiskBody').innerHTML = atRisk.length
         ? atRisk.map((u, i) => `
           <tr>
-            <td>${truncate(u.nickname || u.id.substring(0,8), 16)}</td>
-            <td class="td-muted">${truncate(u.email || '—', 24)}</td>
+            <td>${escHtml(truncate(u.nickname || u.id.substring(0,8), 16))}</td>
+            <td class="td-muted">${escHtml(truncate(u.email || '—', 24))}</td>
             <td class="td-muted">${u.lastActiveAt ? shortDate(u.lastActiveAt) : 'Never'}</td>
             <td class="${u.days >= THRESHOLDS.SUSPENDED ? 'td-gold' : 'td-muted'}">${u.days === 9999 ? '∞' : u.days}d</td>
             <td>${atRiskPropCounts[i] || 0}</td>
