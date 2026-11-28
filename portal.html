@@ -2017,7 +2017,10 @@
       // then fall back to Auth photoURL, then initials.
       const avatarUrl = userData.avatarUrl || userData.avatarURL || user.photoURL || '';
       if (typeof avatarUrl === 'string' && avatarUrl.startsWith('https://')) {
-        $('nav-avatar').innerHTML = `<img src="${avatarUrl}" alt="${nickname}" />`;
+        const navImg = document.createElement('img');
+        navImg.src = avatarUrl;
+        navImg.alt = nickname;
+        $('nav-avatar').replaceChildren(navImg);
       } else {
         $('nav-avatar').textContent = initials(nickname);
       }
