@@ -1133,7 +1133,7 @@
         </div>
         <div style="margin-top:10px;font-size:10px;color:var(--text-muted);">
           UID: ${uid} &nbsp;·&nbsp; Joined: ${shortDate(user.createdAt)} &nbsp;·&nbsp;
-          Referral Code: ${user.referralCode||'—'}${user.vanityCode ? ' / ' + user.vanityCode : ''} &nbsp;·&nbsp;
+          Referral Code: ${escHtml(user.referralCode||'—')}${user.vanityCode ? ' / ' + escHtml(user.vanityCode) : ''} &nbsp;·&nbsp;
           Referred By: ${user.referredByCode||'none'}
         </div>
       </div>
@@ -1305,7 +1305,7 @@
                   <div class="checkin-info">
                     <div class="checkin-time">${timeAgo(c.timestamp?.toDate ? c.timestamp.toDate().toISOString() : c.timestamp)}</div>
                     <div class="checkin-prop">📍 ${c.propertyId || '—'}</div>
-                    ${c.message ? `<div class="checkin-msg">"${c.message}"</div>` : ''}
+                    ${c.message ? `<div class="checkin-msg">"${escHtml(c.message)}"</div>` : ''}
                     ${c.photoUrl ? `<div class="checkin-photo">📷 Has photo</div>` : ''}
                   </div>
                 </div>`).join('')}

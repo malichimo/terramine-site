@@ -1573,7 +1573,7 @@
           <div class="feedback-meta">
             ${f.userEmail || 'Anonymous'} &nbsp;·&nbsp; ${f.createdAt ? shortDate(f.createdAt) : '—'}
           </div>
-          <div class="feedback-message">${f.message || '—'}</div>
+          <div class="feedback-message">${escHtml(f.message || '—')}</div>
           <div class="feedback-reply-section">
             ${f.adminReply ? `
               <div class="feedback-reply-existing">
