@@ -382,7 +382,12 @@
     var CLIENT_ID = 'AfdNLRnjikLhxwPaT7OSiniiZWlJ_hGgVZdNO-A7qUr5nSm8KdQ4IX3KtPPRhqynahxlPh1c64pEItXi';
     // Dec 1, 2026 00:00 ET (05:00 UTC): new members pay $14.99/mo or $149.99/yr on
     // new PayPal plans. Existing subscribers stay on the old plans/prices.
-    var NEW_PRICING = Date.now() >= Date.parse('2026-12-01T05:00:00Z');
+    // Private legacy link (?legacy=1): sells the old $9.99/$100 plans, but only for referral
+    // codes Scott has put on the server-side allowlist (pioneerLegacyAllowlist), e.g. an
+    // accidental cancel. checkPioneerCode enforces it before PayPal opens, and the server
+    // refuses to grant an old-plan subscription from any other account.
+    var LEGACY_LINK = /[?&]legacy=1(&|$)/.test(location.search);
+    var NEW_PRICING = !LEGACY_LINK && Date.now() >= Date.parse('2026-12-01T05:00:00Z');
     var ALL_PLAN_IDS = ['P-8CC962547K512510DNK4ZCQQ', 'P-9HT11714771477122NLCYENI',
                         'P-4VS9251085760305YNMDW6IQ', 'P-2UH494067R1414738NMDW7YQ'];
     var PLANS = NEW_PRICING ? {
@@ -471,8 +476,12 @@
             input.value = code;
             showError('');
             // Make sure the code belongs to a real account before taking payment.
-            return callFn('checkPioneerCode', { code: code }).then(function (r) {
+            return callFn('checkPioneerCode', { code: code, legacy: LEGACY_LINK }).then(function (r) {
               if (r && r.ok) {
+                if (LEGACY_LINK && !r.legacyAllowed) {
+                  showError('This link isn\'t set up for that referral code. Please contact scott@terramine.app.');
+                  return actions.reject();
+                }
                 if (r.alreadyMember) {
                   showError('This account already has the Pioneer Pass. No need to subscribe again.');
                   return actions.reject();
@@ -486,7 +495,12 @@
               return actions.reject();
             }, function () {
               // Check unavailable: let them continue; the code is still
-              // verified server-side after payment.
+              // verified server-side after payment. The legacy link never
+              // continues without a successful check.
+              if (LEGACY_LINK) {
+                showError('We couldn\'t verify your code right now. Please try again in a minute.', true);
+                return actions.reject();
+              }
               return actions.resolve();
             });
           },
