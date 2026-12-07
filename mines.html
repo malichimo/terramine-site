@@ -5,6 +5,7 @@
   <script src="/js/console-guard.js?v=20261004-1"></script>
   <script src="/js/tm-prefs.js?v=20261005-7"></script>
   <script src="/js/tm-time.js?v=20261006-1"></script>
+  <script src="/js/tm-boost.js?v=20261207-1"></script>
   <script>
   /* Apply saved portal theme before paint (tmPrefs cookie key "th") to avoid FOUC. */
   (function () {
@@ -1341,7 +1342,7 @@
             <label class="page-settings-field">Rate
               <select id="display-rate">
                 <option value="bonus">Base Rate + Production %</option>
-                <option value="boost">20x Boost</option>
+                <option value="boost">Boost</option>
               </select>
             </label>
             <label class="page-settings-field" id="display-hours-field" hidden>Hours Boosted Per Day
@@ -3951,11 +3952,11 @@
     return productionBase(type) * (1 + productionBonus(level) / 100);
   }
   // Shared with the hover table. Columns are boosted-or-base rates per second.
-  // Always: base, base+bonus, 20x@24h. Optional 4th: 20x boost at Hours setting.
+  // Always: base, base+bonus, boost@24h. Optional 4th: boost at the Hours setting (multiplier = TMBoost.mult, the player's Boost Level).
   function perSecColumns(type, level, pref) {
     const base = productionBase(type);
     const boosted = level == null ? base : productionRate(type, level);
-    const blend = (h) => boosted * (h * 20 + (24 - h) * 1) / 24;
+    const blend = (h) => boosted * (h * TMBoost.mult + (24 - h) * 1) / 24;
     const cols = [base, boosted, blend(24)];
     if (pref && pref.rate === 'boost') cols.push(blend(clampBoostHours(pref.hours)));
     return cols;
@@ -3968,11 +3969,11 @@
         'c-bonus' + (rate === 'bonus' ? ' prod-tip-active-col' : ''),
         'Base Rate + Production %'
       ],
-      ['c-24', '20\u00d7 24h']
+      ['c-24', TMBoost.fmt(TMBoost.mult).replace('x', '\u00d7') + ' 24h']
     ];
     if (rate === 'boost') {
       const h = clampBoostHours(pref.hours);
-      cols.push(['c-boost prod-tip-boost-col prod-tip-active-col', '20\u00d7 boost ' + h + 'h']);
+      cols.push(['c-boost prod-tip-boost-col prod-tip-active-col', TMBoost.fmt(TMBoost.mult).replace('x', '\u00d7') + ' boost ' + h + 'h']);
     }
     return cols;
   }
@@ -4022,7 +4023,7 @@
   let displayPref = loadDisplay();
   function boostPerSec(boostedPerSec, hours) {
     const h = clampBoostHours(hours);
-    return boostedPerSec * (h * 20 + (24 - h) * 1) / 24;
+    return boostedPerSec * (h * TMBoost.mult + (24 - h) * 1) / 24;
   }
   function displayAmount(type, level, pref) {
     const base = productionBase(type);
@@ -4093,7 +4094,7 @@
     let basis;
     if (pref.rate === 'base') basis = 'Base Rate';
     else if (pref.rate === 'bonus') basis = 'Base Rate + Production %';
-    else basis = '20x Boost at ' + clampBoostHours(pref.hours) + ' hours a day';
+    else basis = TMBoost.fmt(TMBoost.mult) + ' Boost at ' + clampBoostHours(pref.hours) + ' hours a day';
     const periodLabel = TOTALS_PERIOD_LABEL[pref.period] || '';
     if (periodLabel) {
       return 'Calculations are based on ' + basis + ' and shown ' + periodLabel + '.';
@@ -4260,7 +4261,7 @@
     });
     thead.appendChild(hr);
     const note = tip.querySelector('.prod-tip-note');
-    note.textContent = '20\u00d7 24h is full-day boost. The boost column (when shown) uses your Hours setting.';
+    note.textContent = TMBoost.fmt(TMBoost.mult).replace('x', '\u00d7') + ' 24h is full-day boost. The boost column (when shown) uses your Hours setting.';
   }
   function fillProdTip(type, level) {
     const tip = ensureProdTip();
@@ -7593,6 +7594,7 @@ function updateSortButtons() {
       if (loadedUid !== user.uid) {
         loadedUid = user.uid;
         loadPortal(user);
+        loadBoostLevel(user.uid);
       }
     } else {
 
@@ -8146,6 +8148,14 @@ document.querySelectorAll('#filter-type .type-filter-btn').forEach(btn => {
     if ($('page-settings').contains(e.target)) return;
     setPageSettingsOpen(false);
   });
+  function loadBoostLevel(uid) {
+    if (!window.TMBoost) return;
+    TMBoost.load(db, uid).then(function () {
+      var o = document.querySelector('#display-rate option[value="boost"]');
+      if (o) o.textContent = TMBoost.fmt(TMBoost.mult) + ' Boost';
+      try { refreshProdValues(); refreshGroupTotals(); refreshOpenProdTip(); refreshOpenTotalsFollowTip(); } catch (e) {}
+    });
+  }
   function onDisplayChange() {
     const period = $('display-period').value;
     const rate = $('display-rate').value;
