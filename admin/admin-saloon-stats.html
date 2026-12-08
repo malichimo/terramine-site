@@ -315,7 +315,7 @@
         <td class="n">${g.spent > 0 ? (net / g.spent * 100).toFixed(1) + '%' : '–'}</td></tr>`;
     }).join('') : '<tr><td colspan="7" class="default">No Saloon rounds in this range.</td></tr>';
     const openBet = games.reduce((a, g) => a + (g.openSpent || 0), 0);
-    $('gamesFoot').textContent = 'The Daily Spin row is for reference only and is not in the totals. Roulette edge is about 2.7% on a single-zero wheel. ' +
+    $('gamesFoot').textContent = 'The Daily Spin row is for reference only and is not in the totals. Roulette edge is about 5.3% on the double-zero wheel (2.7% if it is switched to single-zero in Saloon Settings). ' +
       (openBet ? `${fmt(openBet)} TB is bet on hands still in play and is not counted until they finish.` : '');
 
     $('daysBody').innerHTML = d.days.length ? d.days.map(x => {
