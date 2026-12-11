@@ -5,7 +5,7 @@
   <script src="/js/console-guard.js?v=20261004-1"></script>
   <script src="/js/tm-prefs.js?v=20261005-7"></script>
   <script src="/js/tm-time.js?v=20261006-1"></script>
-  <script src="/js/tm-boost.js?v=20261207-1"></script>
+  <script src="/js/tm-boost.js?v=20261211-1"></script>
   <script>
   /* Apply saved portal theme before paint (tmPrefs cookie key "th") to avoid FOUC. */
   (function () {
@@ -3945,7 +3945,9 @@
 
   // Hardcoded bases are PER SECOND (not per minute).
   function productionBase(type) {
-    return { rock: 0.0000000011, coal: 0.0000000016, gold: 0.0000000022, diamond: 0.0000000044 }[type] || 0.0000000011;
+    // Dec 14 base rent cut: TMBoost.rentMult comes from config/economy.rent (1 until it takes effect).
+    const rentMult = (window.TMBoost && TMBoost.rentMult) || 1;
+    return ({ rock: 0.0000000011, coal: 0.0000000016, gold: 0.0000000022, diamond: 0.0000000044 }[type] || 0.0000000011) * rentMult;
   }
   function productionBonus(level) { return Math.max(0, level - 1); }
   function productionRate(type, level) {

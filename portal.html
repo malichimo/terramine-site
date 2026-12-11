@@ -7,7 +7,7 @@
   <script src="/js/tm-pioneer.js?v=20261111-2"></script>
   <script src="/js/tm-names.js?v=20261015-1"></script>
   <script src="/js/tm-time.js?v=20261006-1"></script>
-  <script src="/js/tm-boost.js?v=20261207-1"></script>
+  <script src="/js/tm-boost.js?v=20261211-1"></script>
   <script>
   /* Apply saved portal theme before paint (tmPrefs cookie key "th") to avoid FOUC. */
   (function () {
@@ -1219,7 +1219,9 @@
     return (t === 'rock' || t === 'coal' || t === 'gold' || t === 'diamond') ? t : 'rock';
   }
   function productionBase(type) {
-    return { rock: 0.0000000011, coal: 0.0000000016, gold: 0.0000000022, diamond: 0.0000000044 }[type] || 0.0000000011;
+    // Dec 14 base rent cut: TMBoost.rentMult comes from config/economy.rent (1 until it takes effect).
+    const rentMult = (window.TMBoost && TMBoost.rentMult) || 1;
+    return ({ rock: 0.0000000011, coal: 0.0000000016, gold: 0.0000000022, diamond: 0.0000000044 }[type] || 0.0000000011) * rentMult;
   }
   function productionBonus(level) { return Math.max(0, level - 1); }
   function productionRate(type, level) {

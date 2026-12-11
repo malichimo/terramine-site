@@ -4,7 +4,18 @@
 // or invalid, it stays at the old flat 20x. Keep the rules the same as the app's copy.
 (function () {
   var LEGACY = 20;
-  var TMBoost = { mult: LEGACY, level: null, loaded: false };
+  var TMBoost = { mult: LEGACY, level: null, loaded: false, rentMult: 1 };
+
+  // Dec 14 base rent cut: config/economy.rent = { effectiveAt: ISO, multiplier: 0 < m <= 1 }. Mirrors the
+  // app's utils/RentCut.ts. Before effectiveAt, or with a missing or invalid section, rent stays at 1 (full).
+  function parseRent(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var at = typeof raw.effectiveAt === 'string' ? Date.parse(raw.effectiveAt) : NaN;
+    if (!isFinite(at)) return null;
+    var m = raw.multiplier;
+    if (typeof m !== 'number' || !isFinite(m) || m <= 0 || m > 1) return null;
+    return { at: at, mult: m };
+  }
 
   function parse(raw) {
     if (!raw || typeof raw !== 'object') return null;
@@ -51,7 +62,10 @@
       db.collection('config').doc('economy').get(),
       db.collection('users').doc(uid).get()
     ]).then(function (r) {
-      var cfg = parse(r[0].exists ? (r[0].data() || {}).boostLevels : null);
+      var econ = r[0].exists ? (r[0].data() || {}) : {};
+      var rent = parseRent(econ.rent);
+      TMBoost.rentMult = rent && Date.now() >= rent.at ? rent.mult : 1;
+      var cfg = parse(econ.boostLevels);
       var acres = r[1].exists ? (r[1].data() || {}).propertyCount : null;
       if (cfg && Date.now() >= cfg.at && typeof acres === 'number') {
         var lv = levelFor(cfg.levels, acres);
