@@ -555,6 +555,40 @@
       </div>
     </section>
 
+    <!-- Dec 13, 2026 (Scott) -- CPX Research surveys (the Telegraph in TerraTown). Survey revenue is paid by CPX directly and is NOT
+         ad revenue, so it is kept out of the "All ad sources" total above. Sourced from cpx_revenue_snapshots, written daily by
+         refreshCpxStats (functions/src/cpxStats.ts) from cpxTransactions. Days are UTC. Reversals land on the original payout's day. -->
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <span class="section-tag">§ Survey Revenue</span>
+          <h2>CPX Research surveys</h2>
+        </div>
+        <p class="section-desc">Revenue from surveys players complete in the Telegraph, paid by CPX Research directly. This is <strong>separate from ad revenue</strong> and not included in the ad totals above. Figures are CPX's reported USD per payout; reversals (which CPX can send weeks later) are subtracted on the day of the original payout. Days are UTC.</p>
+      </div>
+      <div class="panel panel-row">
+        <div>
+          <div class="legend">
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--cat-3)"></span>Completed surveys</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--cat-1)"></span>Screen-out / bonus payouts</span>
+          </div>
+          <div class="chart-wrap">
+            <svg class="chart-svg" id="cpxRevenueChart" viewBox="0 0 900 180" preserveAspectRatio="none"></svg>
+            <div class="tooltip" id="cpxRevenueTooltip"></div>
+          </div>
+          <div id="cpxRevenueEmpty" class="empty-state" style="display:none;"></div>
+          <p id="cpxRevenueNote" style="font-size:12px;color:var(--text-muted);margin-top:14px;"></p>
+        </div>
+        <div>
+          <div class="side-stat"><div class="k">CPX net revenue (period)</div><div class="v" id="cpxRevTotal">—</div><div class="delta" id="cpxRevTotalDelta"></div></div>
+          <div class="side-stat"><div class="k">Completed surveys</div><div class="v" id="cpxCompletes">—</div></div>
+          <div class="side-stat"><div class="k">Revenue per completed survey</div><div class="v" id="cpxPerComplete">—</div></div>
+          <div class="side-stat"><div class="k">Players paid / TB credited</div><div class="v" id="cpxTb">—</div></div>
+          <div class="side-stat"><div class="k">Reversed so far</div><div class="v" id="cpxReversed">—</div></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Pioneer Pass (Oct 18, 2026). Sourced from pioneer_snapshots, written daily
          by refreshPioneerStats (functions/src/pioneerPayPal.ts). Aggregates only. -->
     <section class="section">
@@ -708,6 +742,7 @@
   let installsSnapshots = []; // [{date, androidInstalls, ...}], sorted ascending by date — iOS not tracked yet, see refreshInstalls
   let adRevenueSnapshots = []; // [{date, androidRevenue, iosRevenue, totalRevenue}], sorted ascending by date
   let pioneerSnapshots = []; // [{date, activeMembers, monthlyMembers, yearlyMembers, endingMembers, mrrUsd, arrUsd, newSubsToday, newSalesUsd}] ascending; member fields absent on backfilled days
+  let cpxSnapshots = []; // [{date, revenueUsd, completes, completeRevenueUsd, screenOuts, bonuses, bonusRevenueUsd, reversals, reversedUsd, netRevenueUsd, tbCredited, creditedCount, uniqueUsers}], ascending by date
   let metaAdSnapshots = []; // [{date, androidRevenue, iosRevenue, totalRevenue, androidRequests, iosRequests, androidFilled, iosFilled, androidImpressions, iosImpressions}], sorted ascending by date
   let unityAdSnapshots = []; // [{date, androidRevenue, iosRevenue, totalRevenue, androidRequests, androidStarts, androidViews, iosRequests, iosStarts, iosViews}], sorted ascending by date
   let currentRange = 30;
@@ -726,7 +761,7 @@
     authErrEl.style.display = 'none';
 
     try {
-      const [snap, retentionSnap, geoSnap, installsSnap, adRevenueSnap, unityAdSnap, metaAdSnap, pioneerSnap] = await Promise.all([
+      const [snap, retentionSnap, geoSnap, installsSnap, adRevenueSnap, unityAdSnap, metaAdSnap, pioneerSnap, cpxSnap] = await Promise.all([
         getDocs(query(collection(db, 'marketing_snapshots'), orderBy('date', 'desc'), limit(90))),
         getDocs(query(collection(db, 'retentionCohorts'), orderBy('cohortDate', 'desc'), limit(120))),
         getDocs(query(collection(db, 'geography_snapshots'), orderBy('date', 'desc'), limit(1))),
@@ -735,6 +770,8 @@
         getDocs(query(collection(db, 'unity_ad_revenue_snapshots'), orderBy('date', 'desc'), limit(90))),
         getDocs(query(collection(db, 'meta_ad_revenue_snapshots'), orderBy('date', 'desc'), limit(90))),
         getDocs(query(collection(db, 'pioneer_snapshots'), orderBy('date', 'desc'), limit(90))),
+        // Dec 13, 2026: tolerate a missing rule/collection so the rest of the report still loads.
+        getDocs(query(collection(db, 'cpx_revenue_snapshots'), orderBy('date', 'desc'), limit(90))).catch(e => { console.warn('cpx_revenue_snapshots unavailable:', e); return { docs: [] }; }),
       ]);
       snapshots = snap.docs.map(d => d.data()).sort((a, b) => a.date.localeCompare(b.date));
       retentionCohorts = retentionSnap.docs.map(d => d.data()).sort((a, b) => a.cohortDate.localeCompare(b.cohortDate));
@@ -744,6 +781,7 @@
       unityAdSnapshots = unityAdSnap.docs.map(d => d.data()).sort((a, b) => a.date.localeCompare(b.date));
       pioneerSnapshots = pioneerSnap.docs.map(d => d.data()).sort((a, b) => a.date.localeCompare(b.date));
       metaAdSnapshots = metaAdSnap.docs.map(d => d.data()).sort((a, b) => a.date.localeCompare(b.date));
+      cpxSnapshots = cpxSnap.docs.map(d => d.data()).sort((a, b) => a.date.localeCompare(b.date));
       document.getElementById('asOf').textContent = snapshots.length
         ? `Data through ${snapshots[snapshots.length - 1].date}`
         : 'No data yet';
@@ -1562,6 +1600,45 @@
     noteEl.textContent = `From Meta's Audience Network Reporting API (most recent figure is for ${latest.date}). Estimates only — Meta's Monetization Manager is authoritative for payouts.${staleNote(latest.date)}`;
   }
 
+  // CPX Research survey revenue (Dec 13, 2026). Separate from ad revenue; see the section comment above.
+  function renderCpxStats() {
+    const slice = dateRangeSlice(cpxSnapshots, 'date', currentRange);
+    const dates = slice.map(s => s.date);
+    const noteEl = document.getElementById('cpxRevenueNote');
+    const fmtUsd = v => `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const fmtInt = v => v.toLocaleString();
+    // Net per day, split into completes vs screen-out/bonus. Reversals come off the completed-survey bar.
+    stackedBarChart('cpxRevenueChart', 'cpxRevenueTooltip', 'cpxRevenueEmpty',
+      ['Completed surveys', 'Screen-out / bonus payouts'],
+      [
+        slice.map(s => Math.max(0, (s.completeRevenueUsd || 0) - (s.reversedUsd || 0))),
+        slice.map(s => s.bonusRevenueUsd || 0),
+      ],
+      dates, 900, 180,
+      [styleOf('--cat-3'), styleOf('--cat-1')]);
+
+    const sum = (arr, f) => arr.reduce((t, s) => t + (s[f] || 0), 0);
+    const net = sum(slice, 'netRevenueUsd');
+    document.getElementById('cpxRevTotal').textContent = slice.length ? fmtUsd(net) : '—';
+    const prevSlice = priorWindowSlice(cpxSnapshots, 'date', currentRange);
+    applyDelta(document.getElementById('cpxRevTotalDelta'), prevSlice.length ? computeDeltaPct(net, sum(prevSlice, 'netRevenueUsd')) : null);
+
+    const completes = sum(slice, 'completes');
+    document.getElementById('cpxCompletes').textContent = slice.length ? fmtInt(completes) : '—';
+    document.getElementById('cpxPerComplete').textContent = (slice.length && completes > 0) ? fmtUsd(sum(slice, 'completeRevenueUsd') / completes) : '—';
+    document.getElementById('cpxTb').textContent = slice.length ? `${fmtInt(sum(slice, 'creditedCount'))} payouts / ${fmtInt(sum(slice, 'tbCredited'))} TB` : '—';
+    const gross = sum(slice, 'revenueUsd');
+    const rev = sum(slice, 'reversedUsd');
+    document.getElementById('cpxReversed').textContent = slice.length ? `${fmtUsd(rev)}${gross > 0 ? ` (${((rev / gross) * 100).toFixed(1)}%)` : ''}` : '—';
+
+    if (!slice.length) {
+      noteEl.textContent = 'No CPX survey history yet \u2014 this fills in once refreshCpxStats has run (or after the backfill script).';
+      return;
+    }
+    const latest = slice[slice.length - 1];
+    noteEl.textContent = `From CPX payout postbacks (most recent figure is for ${latest.date}). Estimates only \u2014 the CPX publisher dashboard is authoritative for what CPX pays us.${staleNote(latest.date)}`;
+  }
+
   // Combined revenue across all three sources. AdMob's network report covers
   // the AdMob Network only; Unity and Meta bid in the same mediation but are
   // reported/paid separately, so the true total is the sum of the three.
@@ -1744,6 +1821,7 @@
     renderAdRevenue();
     renderUnityAdStats();
     renderMetaAdStats();
+    renderCpxStats();
     renderAllSourcesTotal();
     renderAllSourcesChart();
     renderPioneer();
@@ -1826,7 +1904,7 @@
       : `Showing: ${start} – ${end}`;
   }
 
-  window.addEventListener('resize', () => { renderCharts(); renderEngagement(); renderSaloon(); renderInstalls(); renderAdRevenue(); renderUnityAdStats(); renderMetaAdStats(); renderAllSourcesChart(); });
+  window.addEventListener('resize', () => { renderCharts(); renderEngagement(); renderSaloon(); renderInstalls(); renderAdRevenue(); renderUnityAdStats(); renderMetaAdStats(); renderCpxStats(); renderAllSourcesChart(); });
 </script>
 
 </body>
