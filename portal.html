@@ -133,7 +133,9 @@
     .tm-card-head.tm-head-center .dash-visits-title { text-align: center; }
     .stat-card-properties .stat-card-head { padding: 0; }
     /* Oct 13, 2026: daily check-in bonus chips (Your activity) */
-    .ci-chips { margin: 8px 0 2px; cursor: default; grid-template-columns: repeat(5, 1fr); }
+    .ci-chips { margin: 8px 0 2px; cursor: default; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .ci-chips .ci-chip { min-width: 0; padding-left: 2px; padding-right: 2px; }
+    .ci-chips .ci-chip-total { grid-column: 1 / -1; }
     .ci-tip-ms { font-size: 11px; opacity: .85; margin: 2px 0 4px; white-space: pre-wrap; }
     /* Popup tables (TB 30d, maintenance 30d): light-on-navy in every theme, same as the Mini Games popup */
     .dash-visits-tip .tb-today-table { color: #e2e8f0; }
