@@ -133,7 +133,7 @@
     .tm-card-head.tm-head-center .dash-visits-title { text-align: center; }
     .stat-card-properties .stat-card-head { padding: 0; }
     /* Oct 13, 2026: daily check-in bonus chips (Your activity) */
-    .ci-chips { margin: 8px 0 2px; cursor: default; }
+    .ci-chips { margin: 8px 0 2px; cursor: default; grid-template-columns: repeat(5, 1fr); }
     .ci-tip-ms { font-size: 11px; opacity: .85; margin: 2px 0 4px; white-space: pre-wrap; }
     /* Popup tables (TB 30d, maintenance 30d): light-on-navy in every theme, same as the Mini Games popup */
     .dash-visits-tip .tb-today-table { color: #e2e8f0; }
@@ -2194,10 +2194,10 @@
   // when known), mini games played today and referral bonuses paid today. Each part lands on its own
   // fetch; a part that is still loading or failed is left out.
   // Oct 13, 2026: daily check-in milestone bonuses, by UNIQUE OWNERS of the other
-  // players' mines you checked into that local day: 3rd +10, 5th +25, 10th +50 (cumulative, max 85). Stored check-in
+  // players' mines you checked into that local day: Dec 14, 2026: 5th +5, 10th +10, 20th +15, 40th +20 (cumulative, max 50); was 3rd +10, 5th +25, 10th +50. Stored check-in
   // TB is a flat per-check-in amount (22 check-ins = 308 TB = 14 each), so the
   // bonuses are not in the docs and are added here.
-  const CI_BONUS = [{ n: 3, tb: 10, label: '3 owners' }, { n: 5, tb: 25, label: '5 owners' }, { n: 10, tb: 50, label: '10 owners' }];
+  const CI_BONUS = [{ n: 5, tb: 5, label: '5 owners' }, { n: 10, tb: 10, label: '10 owners' }, { n: 20, tb: 15, label: '20 owners' }, { n: 40, tb: 20, label: '40 owners' }];
   function ciBonusFor(count) { return CI_BONUS.reduce(function (s, b) { return s + (count >= b.n ? b.tb : 0); }, 0); }
   let _ciToday = null;
   function renderCiBonusChips(count) {
