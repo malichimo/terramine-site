@@ -1077,6 +1077,12 @@
     return `<span class="badge ${cls}">${label}</span>`;
   }
 
+  // Dec 17, 2026 (Scott): the player's TB went below zero after the payout was sent. The server refuses the
+  // approval then, and says so in details.canOverride only if nothing else is wrong with the request.
+  // moneyAlreadySent records the request as paid in one step and notes the override in the action log.
+  const canRecordSentPayout = (e) => e?.details?.canOverride === 'moneyAlreadySent';
+  const recordSentPayout = (requestId) => adminUpdateWithdrawalStatus({ requestId, newStatus: 'paid', moneyAlreadySent: true });
+
   // ── Actions ────────────────────────────────────────────────────────────
   // Paid (from 'pending'): does the same re-validation "Approve" used to do
   // (amount, PayPal email, account status, $200/30-day cap, 24h cooldown),
@@ -1091,7 +1097,17 @@
       await adminUpdateWithdrawalStatus({ requestId, newStatus: 'approved_unpaid' });
     } catch (e) {
       console.error(e);
-      showToast(e?.message || 'Failed to approve request', 'error');
+      if (canRecordSentPayout(e) && confirm(`${nickname}'s TB balance is below zero, so this request can't be approved.\n\nHave you ALREADY SENT the ${methodLabel} payout?\n\nOK = yes, it was sent. Record it as paid.\nCancel = no. Leave it pending and don't send it.`)) {
+        try {
+          await recordSentPayout(requestId);
+          showToast(`Marked ${nickname}'s redemption as paid (TB balance is below zero)`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast(err?.message || 'Failed to mark as paid', 'error');
+        }
+      } else {
+        showToast(e?.message || 'Failed to approve request', 'error');
+      }
       await loadAll();
       return;
     }
@@ -1514,7 +1530,7 @@
     const btn = document.getElementById(method + 'PaidBtn');
     btn.disabled = true;
     const byId = new Map(allRequests.map(r => [r.id, r]));
-    const remaining = [], failures = [];
+    const remaining = [], failures = [], belowZero = [];
     let done = 0, skippedNotPending = 0;
     const queue = [...b.items];
     const worker = async () => {
@@ -1530,6 +1546,7 @@
           done++;
         } catch (e) {
           console.error(it.code, e);
+          if (canRecordSentPayout(e)) { belowZero.push({ it, message: e.message }); continue; } // asked about below, once for all
           remaining.push(it);
           failures.push(`${it.code}: ${e?.message || 'failed'}`);
         }
@@ -1537,6 +1554,17 @@
       }
     };
     await Promise.all([worker(), worker(), worker()]);
+    if (belowZero.length) {
+      const sent = confirm(`${belowZero.length} of these players now have a TB balance below zero, so their requests can't be approved:\n\n${belowZero.map(x => x.it.code).join(', ')}\n\nWere ALL of these ${label} payouts ALREADY SENT?\n\nOK = yes, all were sent. Record them as paid.\nCancel = no. They stay pending and stay in the batch.`);
+      for (const { it, message } of belowZero) {
+        let why = message;
+        if (sent) {
+          try { await recordSentPayout(it.id); done++; continue; } catch (e) { console.error(it.code, e); why = e?.message || 'failed'; }
+        }
+        remaining.push(it);
+        failures.push(`${it.code}: ${why}`);
+      }
+    }
 
     try {
       if (remaining.length) localStorage.setItem(key, JSON.stringify({ createdAt: b.createdAt, items: remaining }));
