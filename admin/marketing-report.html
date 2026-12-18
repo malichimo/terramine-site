@@ -599,12 +599,12 @@
           <span class="section-tag">&sect; Offerwall Revenue</span>
           <h2>Moonetix offerwall</h2>
         </div>
-        <p class="section-desc">Revenue from offers players complete in the Outpost, paid by Moonetix directly. This is <strong>separate from ad revenue</strong> and not included in the ad totals above. Figures are the real payout Moonetix reports per conversion; reversals are subtracted on the day of the original payout. Days are UTC.</p>
+        <p class="section-desc">Revenue from offers players complete in the Outpost, paid by Moonetix directly. This is <strong>separate from ad revenue</strong> and not included in the ad totals above. Shows what Moonetix earned per day: the real payout Moonetix reports per conversion (reversals subtracted on the day of the original payout), or the Moonetix dashboard figure for the first days before payouts were tracked. Days are UTC.</p>
       </div>
       <div class="panel panel-row">
         <div>
           <div class="legend">
-            <span class="legend-item"><span class="legend-swatch" style="background:var(--cat-3)"></span>Net revenue (complete days)</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--cat-3)"></span>Earned</span>
           </div>
           <div class="chart-wrap">
             <svg class="chart-svg" id="moonRevenueChart" viewBox="0 0 900 180" preserveAspectRatio="none"></svg>
@@ -615,7 +615,7 @@
           <p id="moonRevenueNote" style="font-size:12px;color:var(--text-muted);margin-top:6px;"></p>
         </div>
         <div>
-          <div class="side-stat"><div class="k">Moonetix net revenue (period)</div><div class="v" id="moonRevTotal">&mdash;</div><div class="delta" id="moonRevTotalDelta"></div></div>
+          <div class="side-stat"><div class="k">Moonetix earned (period)</div><div class="v" id="moonRevTotal">&mdash;</div><div class="delta" id="moonRevTotalDelta"></div></div>
           <div class="side-stat"><div class="k">Conversions</div><div class="v" id="moonConversions">&mdash;</div></div>
           <div class="side-stat"><div class="k">Players paid / TB credited</div><div class="v" id="moonTb">&mdash;</div></div>
           <div class="side-stat"><div class="k">Reversed so far</div><div class="v" id="moonReversed">&mdash;</div></div>
@@ -1688,22 +1688,28 @@
     const fmtInt = v => v.toLocaleString();
     const sum = (arr, f) => arr.reduce((t, s) => t + (s[f] || 0), 0);
     const complete = slice.filter(s => s.payoutComplete === true);
+    // Dec 18, 2026 (Scott): show what Moonetix EARNED per day. A complete day uses the real payouts from the postbacks (net of
+    // reversals). A day recorded before the {payout} macro existed uses dashboardEarnedUsd (typed in from the Moonetix dashboard by
+    // scripts/setMoonetixDashboardDays.ts). A day with neither is left out and named in the warning line.
+    const earnedOf = s => s.payoutComplete === true ? (s.netRevenueUsd || 0)
+      : (typeof s.dashboardEarnedUsd === 'number' ? s.dashboardEarnedUsd : null);
     stackedBarChart('moonRevenueChart', 'moonRevenueTooltip', 'moonRevenueEmpty',
-      ['Net revenue'],
-      [slice.map(s => s.payoutComplete === true ? Math.max(0, s.netRevenueUsd || 0) : 0)],
+      ['Earned'],
+      [slice.map(s => Math.max(0, earnedOf(s) || 0))],
       dates, 900, 180,
       [styleOf('--cat-3')]);
-    const net = sum(complete, 'netRevenueUsd');
+    const sumEarned = arr => arr.reduce((t, s) => t + (earnedOf(s) || 0), 0);
+    const net = sumEarned(slice);
     document.getElementById('moonRevTotal').textContent = slice.length ? fmtUsd(net) : '\u2014';
-    const prevComplete = priorWindowSlice(moonSnapshots, 'date', currentRange).filter(s => s.payoutComplete === true);
-    applyDelta(document.getElementById('moonRevTotalDelta'), prevComplete.length ? computeDeltaPct(net, sum(prevComplete, 'netRevenueUsd')) : null);
+    const prevSlice = priorWindowSlice(moonSnapshots, 'date', currentRange).filter(s => earnedOf(s) !== null);
+    applyDelta(document.getElementById('moonRevTotalDelta'), prevSlice.length ? computeDeltaPct(net, sumEarned(prevSlice)) : null);
     document.getElementById('moonConversions').textContent = slice.length ? fmtInt(sum(slice, 'postbacks')) : '\u2014';
     document.getElementById('moonTb').textContent = slice.length ? `${fmtInt(sum(slice, 'creditedCount'))} payouts / ${fmtInt(sum(slice, 'tbCredited'))} TB` : '\u2014';
     const gross = sum(complete, 'revenueUsd');
     const rev = sum(complete, 'reversedUsd');
     document.getElementById('moonReversed').textContent = slice.length ? `${fmtUsd(rev)}${gross > 0 ? ` (${((rev / gross) * 100).toFixed(1)}%)` : ''}` : '\u2014';
     document.getElementById('moonZero').textContent = slice.length ? fmtInt(sum(slice, 'zeroAmount')) : '\u2014';
-    const incomplete = slice.filter(s => s.payoutComplete !== true && (s.postbacks || 0) > 0);
+    const incomplete = slice.filter(s => earnedOf(s) === null && (s.postbacks || 0) > 0);
     warnEl.textContent = incomplete.length
       ? `${incomplete.length} day${incomplete.length === 1 ? '' : 's'} in this range (${incomplete.map(s => s.date).join(', ')}) had conversions recorded without a payout amount, so they are left out of the revenue figures. Use the Moonetix dashboard for those days.`
       : '';
@@ -1712,7 +1718,7 @@
       return;
     }
     const latest = slice[slice.length - 1];
-    noteEl.textContent = `From Moonetix payout postbacks (most recent figure is for ${latest.date}). The Moonetix publisher dashboard is authoritative for what Moonetix pays us.${staleNote(latest.date)}`;
+    noteEl.textContent = `Earnings per day: real payouts from Moonetix postbacks, or the Moonetix dashboard figure for days before payouts were tracked (most recent day is ${latest.date}, which can still grow). Moonetix days are New York time, ours are UTC, so a day can differ slightly. The Moonetix dashboard is authoritative.${staleNote(latest.date)}`;
   }
 
   // Combined revenue across all three sources. AdMob's network report covers
