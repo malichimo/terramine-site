@@ -1425,10 +1425,25 @@
   // (TerraMine absorbs Tango's fee), and it does NOT change any status — use
   // "Mark last Tango CSV as Paid" after Tango accepts the order.
   // The recipient email is stored in paypalEmail for both methods.
-  // Tango has no fixed template; the columns are mapped on upload (Oct 25).
-  // Only three columns: First Name = the player's referral code (our
-  // reconciliation key; players give us no real name), Email, Amount (net).
-  const TANGO_CSV_HEADER = 'First Name,Email,Amount';
+  // Dec 19, 2026: Tango (Rewards Genius) rejected the 3-column file; bulk orders
+  // must use their "RG Bulk Order Template" columns. ETID E149680 = our
+  // "TerraMine" email template. UTID U081773 = Global Choice Link (gift card,
+  // recipient picks the brand), U171352 = Venmo (US only; used when the request
+  // has tangoRail 'venmo'). The player's referral code goes in Customer Notes
+  // (internal only, shows on the Tango report) so reconciliation still works.
+  // "Do Not Complete" must stay blank. Amount = NET payout in USD.
+  const TANGO_ETID = 'E149680';
+  const TANGO_UTID_CHOICE = 'U081773';
+  const TANGO_UTID_VENMO = 'U171352';
+  const TANGO_CSV_HEADER = [
+    'ETID (Required)', 'Recipient Email (Required)', 'Recipient First Name (Required)',
+    'Recipient Last Name (Optional)', 'UTID (Required)', 'Reward Amount (Required)',
+    'Customer Notes (Optional)', 'Do Not Complete', 'Message (Optional)', 'From Name (Optional)'
+  ].join(',');
+  const tangoFirstName = (r, code) => {
+    const raw = String(r.recipientFirstName || r.nickname || '').normalize('NFKD').replace(/[^A-Za-z0-9 \-']/g, '').trim();
+    return raw ? raw.slice(0, 30) : 'Player';
+  };
   window.downloadTangoCsv = () => {
     const pendingTango = allRequests.filter(r => r.status === 'pending' && r.payoutMethod === 'tango');
     const rows = [], skipped = [], batchItems = [];
@@ -1442,7 +1457,13 @@
         skipped.push(code || email || r.id);
         continue;
       }
-      rows.push({ email, code, net, name: (r.nickname || code) });
+      const venmo = r.tangoRail === 'venmo';
+      rows.push({
+        email, code, net,
+        first: tangoFirstName(r, code),
+        last: String(r.recipientLastName || '').normalize('NFKD').replace(/[^A-Za-z0-9 \-']/g, '').trim().slice(0, 30),
+        utid: venmo ? TANGO_UTID_VENMO : TANGO_UTID_CHOICE,
+      });
       batchItems.push({ id: r.id, code, net });
     }
     if (!rows.length) { showToast('No pending Tango requests with To Be Paid ticked.', 'error'); return; }
@@ -1453,7 +1474,7 @@
     const total = rows.reduce((a, x) => a + Math.round(x.net * 100), 0) / 100;
 
     const lines = [TANGO_CSV_HEADER].concat(rows.map(x =>
-      [x.code, x.email, x.net.toFixed(2)].map(csvCell).join(',')
+      [TANGO_ETID, x.email, x.first, x.last, x.utid, x.net.toFixed(2), x.code, '', 'Thanks for playing TerraMine!', 'TerraMine'].map(csvCell).join(',')
     ));
     const blob = new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
     const d = new Date();
