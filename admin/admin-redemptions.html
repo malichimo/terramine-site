@@ -851,7 +851,7 @@
             ${escHtml(r.nickname)}
             ${renderReferralCodeRow(r)}
           </td>
-          <td>${methodBadge(r.payoutMethod)}</td>
+          <td>${methodBadge(r.payoutMethod, r.tangoRail)}</td>
           <td>
             <div class="copy-cell">
               <span>${escHtml(r.paypalEmail || '—')}</span>
@@ -1059,8 +1059,14 @@
   // the method is visible even in the "All Methods" view, not just usable as
   // a filter. Missing/unrecognized values fall back to PayPal, matching the
   // Cloud Function's own default when payoutMethod is omitted.
-  function methodBadge(method) {
-    if (method === 'tango') return `<span class="badge badge-tango">🎁 TANGO</span>`;
+  function methodBadge(method, rail) {
+    if (method === 'tango') {
+      // Dec 20, 2026: show the Tango rail so Venmo rows are visible (Venmo is not yet
+      // authorized on our Tango account, and one Venmo row gets a whole CSV rejected).
+      const lbl = rail === 'venmo' ? 'VENMO' : 'GIFT CARD';
+      const extra = rail === 'venmo' ? ' style="outline:2px solid #3D95CE;"' : '';
+      return `<span class="badge badge-tango"${extra}>🎁 TANGO · ${lbl}</span>`;
+    }
     return `<span class="badge badge-paypal">🅿️ PAYPAL</span>`;
   }
 
@@ -1410,11 +1416,12 @@
     refreshPaypalPaidBtn();
 
     let msg = `Downloaded ${rows.length} payments, $${total.toFixed(2)} total. ${uncheckedCount} pending PayPal left out (To Be Paid not ticked).`;
+    if (venmoHeld) msg += ` ${venmoHeld} VENMO request(s) held back, not in this file (Venmo not enabled at Tango yet; they stay pending).`;
     if (skipped.length) msg += ` ${skipped.length} skipped (bad email/code/amount): ${skipped.slice(0, 5).join(', ')}.`;
     if (dupes.length) msg += ` Same Reference ID used twice: ${dupes.join(', ')}.`;
     msg += ' Mark them Paid after PayPal accepts the file.';
     console.log(msg);
-    showToast(msg, skipped.length || dupes.length ? 'error' : '');
+    showToast(msg, skipped.length || dupes.length || venmoHeld ? 'error' : '');
     const t = document.getElementById('toast'); clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { t.className = 'toast'; }, 15000);
   };
@@ -1435,6 +1442,10 @@
   const TANGO_ETID = 'E149680';
   const TANGO_UTID_CHOICE = 'U081773';
   const TANGO_UTID_VENMO = 'U171352';
+  // Dec 20, 2026: Tango rejects the WHOLE bulk file if it has a Venmo row while our
+  // account isn't authorized for Disbursement Link items (error 403.035). Venmo rows
+  // are left out of the CSV until Tango enables it; then set this to true.
+  const TANGO_VENMO_ENABLED = false;
   const TANGO_CSV_HEADER = [
     'ETID (Required)', 'Recipient Email (Required)', 'Recipient First Name (Required)',
     'Recipient Last Name (Optional)', 'UTID (Required)', 'Reward Amount (Required)',
@@ -1447,9 +1458,10 @@
   window.downloadTangoCsv = () => {
     const pendingTango = allRequests.filter(r => r.status === 'pending' && r.payoutMethod === 'tango');
     const rows = [], skipped = [], batchItems = [];
-    let uncheckedCount = 0;
+    let uncheckedCount = 0, venmoHeld = 0;
     for (const r of pendingTango) {
       if (!r.toBePaid) { uncheckedCount++; continue; }
+      if (r.tangoRail === 'venmo' && !TANGO_VENMO_ENABLED) { venmoHeld++; continue; }
       const email = (r.paypalEmail || '').trim();
       const code = (r.referralCode || '').trim();
       const net = typeof r.netAmountUsd === 'number' ? r.netAmountUsd : r.amountUsd;
@@ -1466,7 +1478,7 @@
       });
       batchItems.push({ id: r.id, code, net });
     }
-    if (!rows.length) { showToast('No pending Tango requests with To Be Paid ticked.', 'error'); return; }
+    if (!rows.length) { showToast('No pending Tango requests with To Be Paid ticked.' + (venmoHeld ? ` ${venmoHeld} Venmo held back (not enabled at Tango yet).` : ''), 'error'); return; }
 
     const seen = new Map();
     rows.forEach(x => seen.set(x.code, (seen.get(x.code) || 0) + 1));
