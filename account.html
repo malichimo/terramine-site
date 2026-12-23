@@ -1428,7 +1428,9 @@
       note.innerHTML = 'A merge is partly finished. <button class="btn-save" id="merge-resume-btn" style="margin-left:6px;">Finish merge</button> <span class="save-status" id="merge-resume-status"></span>';
       $('merge-resume-btn').onclick = () => runMerge({}, $('merge-resume-btn'), $('merge-resume-status'));
     } else {
-      form.style.display = 'block'; note.style.display = 'none';
+      // Dec 23, 2026: alt accounts are no longer allowed (since Dec 20), so new merges are closed.
+      form.style.display = 'none'; note.style.display = 'block';
+      note.textContent = 'Alt account merging has ended and is no longer available. TerraMine allows one account per person.';
     }
   }
 
