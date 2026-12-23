@@ -356,6 +356,7 @@
         <button class="nav-btn" id="tangoCsvBtn" style="display:none;" title="Download a Tango bulk-send CSV of every PENDING Tango request whose To Be Paid box is ticked (ignores the tab/search filters)" onclick="downloadTangoCsv()">📥 Tango CSV</button>
         <button class="nav-btn" id="tangoPaidBtn" style="display:none;" title="Marks every request from your last downloaded Tango CSV as Paid. Only use after Tango accepted the order." onclick="markCsvBatchPaid('tango')">✅ Mark last Tango CSV as Paid</button>
         <input type="text" id="searchInput" class="search-input" placeholder="Search amount, date, email, referral code, or method…" oninput="onSearchInput()" onkeydown="if(event.key==='Enter')serverSearch()">
+        <span class="table-count" id="tbpTotal" title="Pending requests with To Be Paid ticked: net amount each CSV button would pay right now (ignores the tab/search filters)"></span>
         <span class="table-count" id="tableCount">— requests</span>
       </div>
     </div>
@@ -812,6 +813,25 @@
     document.getElementById('mcount-tango').textContent = statusFiltered.filter(r => r.payoutMethod === 'tango').length;
   }
 
+  // Dollars selected to pay (To Be Paid ticked, still pending), per CSV button. Same rows and net amounts
+  // as downloadPaypalMassPayCsv / downloadTangoCsv; Venmo rows held back from the Tango CSV are shown apart.
+  function updateToBePaidTotal() {
+    const el = document.getElementById('tbpTotal');
+    if (!el) return;
+    const sel = allRequests.filter(r => r.status === 'pending' && r.toBePaid);
+    const netOf = r => typeof r.netAmountUsd === 'number' ? r.netAmountUsd : (typeof r.amountUsd === 'number' ? r.amountUsd : 0);
+    const sum = list => Math.round(list.reduce((a, r) => a + netOf(r) * 100, 0)) / 100;
+    const pp = sel.filter(r => r.payoutMethod === 'paypal');
+    const tg = sel.filter(r => r.payoutMethod === 'tango');
+    const held = TANGO_VENMO_ENABLED ? [] : tg.filter(r => r.tangoRail === 'venmo');
+    const tgPay = tg.filter(r => !held.includes(r));
+    const parts = [];
+    if (pp.length) parts.push(`PayPal ${pp.length} · $${sum(pp).toFixed(2)}`);
+    if (tgPay.length) parts.push(`Tango ${tgPay.length} · $${sum(tgPay).toFixed(2)}`);
+    if (held.length) parts.push(`Venmo held ${held.length} · $${sum(held).toFixed(2)}`);
+    el.textContent = parts.length ? 'To pay (ticked): ' + parts.join('  |  ') : 'To pay (ticked): none';
+  }
+
   function render() {
     const statusFiltered = filteredForTab();
     updateMethodCounts(statusFiltered);
@@ -829,6 +849,7 @@
     });
 
     document.getElementById('tableCount').textContent = sorted.length + ' request' + (sorted.length === 1 ? '' : 's');
+    updateToBePaidTotal();
     document.querySelectorAll('thead th').forEach(th => th.classList.remove('sorted'));
 
     const body = document.getElementById('reqTableBody');
