@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script src="/js/console-guard.js?v=20261004-1"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TerraMine Communications</title>
+<link rel="icon" type="image/png" href="/logo.png?v=2" />
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0d0a07;--surface:#1a1208;--surface2:#241a0d;--gold:#c8922a;--gold-light:#f0b84a;--amber:#e07b20;--text:#f0e6d0;--muted:#8a7560;--green:#4caf6e;--red:#e05050;--blue:#4a9fd4;--border:rgba(200,146,42,0.15);}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:'DM Mono',monospace;background:var(--bg);color:var(--text);min-height:100vh;}
+  .header{background:var(--surface);border-bottom:1px solid var(--border);padding:16px 32px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;gap:12px;flex-wrap:wrap;}
+  .logo-text{font-family:'Syne',sans-serif;font-size:20px;font-weight:800;color:var(--gold-light);}
+  .who{font-size:11px;color:var(--muted);display:flex;gap:12px;align-items:center;}
+  a.navlink{color:var(--gold);font-size:11px;text-decoration:none;}
+  .wrap{max-width:900px;margin:0 auto;padding:24px 20px 60px;}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px;}
+  .tab{background:var(--surface);border:1px solid var(--border);color:var(--muted);padding:8px 16px;border-radius:20px;font-family:inherit;font-size:12px;cursor:pointer;}
+  .tab.active,.tab:hover{background:var(--gold);color:var(--bg);border-color:var(--gold);}
+  .panel{display:none;}.panel.active{display:block;}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 20px;margin-bottom:12px;}
+  label{display:block;font-size:11px;color:var(--muted);margin:12px 0 6px;}
+  label:first-child{margin-top:0;}
+  .inp{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-family:inherit;font-size:13px;outline:none;}
+  .inp:focus{border-color:var(--gold);}
+  textarea.inp{resize:vertical;}
+  .btn{background:var(--gold);color:var(--bg);border:none;border-radius:8px;padding:10px 18px;font-family:inherit;font-size:12px;font-weight:500;cursor:pointer;margin-top:12px;}
+  .btn:disabled{opacity:.5;cursor:default;}
+  .btn.sec{background:transparent;border:1px solid var(--gold);color:var(--gold);padding:5px 12px;margin-top:0;font-size:11px;}
+  .btn.danger{background:var(--red);color:#fff;}
+  .ok{color:var(--green);font-size:12px;margin-left:10px;}.err{color:var(--red);font-size:12px;margin-left:10px;}
+  .meta{font-size:10px;color:var(--muted);margin:6px 0 8px;}
+  .msg{font-size:13px;line-height:1.6;white-space:pre-wrap;}
+  .badge{font-size:10px;padding:3px 10px;border-radius:20px;}
+  .type-general{background:rgba(74,159,212,.15);color:var(--blue);}.type-bug{background:rgba(224,80,80,.15);color:var(--red);}
+  .type-feature{background:rgba(200,146,42,.15);color:var(--gold);}.type-other{background:rgba(138,117,96,.15);color:var(--muted);}
+  .reply{background:var(--surface2);border-radius:8px;padding:10px 12px;margin:10px 0;}
+  .reply .lbl{font-size:10px;color:var(--muted);margin-bottom:4px;}
+  .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}
+  .preview{background:var(--surface2);border-radius:10px;padding:12px 14px;margin-top:14px;}
+  .preview .t{font-weight:500;font-size:13px;margin-bottom:4px;}.preview .b{font-size:12px;color:var(--muted);}
+  .warn{background:rgba(224,123,32,.12);border:1px solid var(--amber);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--amber);margin-bottom:12px;}
+  .player{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px;}
+  .checks label{display:inline-flex;align-items:center;gap:6px;margin:0 14px 0 0;color:var(--text);}
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="logo-text">💬 Communications</div>
+  <div class="who"><span id="whoEmail"></span><a class="navlink" id="adminLink" href="index.html" style="display:none">← Admin home</a><button class="btn sec" id="logoutBtn" onclick="doLogout()" style="display:none">Sign out</button></div>
+</div>
+
+<div class="wrap" id="app" style="display:none">
+  <div class="tabs" id="tabs"></div>
+
+  <!-- FEEDBACK -->
+  <div class="panel" id="p-feedback">
+    <div class="filters" id="fbFilters">
+      <button class="tab active" data-f="all">All</button>
+      <button class="tab" data-f="new">🔴 New</button>
+      <button class="tab" data-f="unreplied">💬 Awaiting reply</button>
+      <button class="tab" data-f="bug">🐛 Bugs</button>
+      <button class="tab" data-f="feature">✨ Features</button>
+      <button class="tab" data-f="general">General</button>
+      <button class="tab" data-f="other">Other</button>
+    </div>
+    <div class="meta" id="fbCount"></div>
+    <div id="fbList"></div>
+    <button class="btn sec" id="fbMore" onclick="loadFeedback(true)" style="display:none">Load 50 more</button>
+  </div>
+
+  <!-- MESSAGE PLAYER -->
+  <div class="panel" id="p-message">
+    <div class="card">
+      <label for="plQuery">Find a player (exact email, referral code like TM-ABCDE, or exact nickname)</label>
+      <input id="plQuery" class="inp" placeholder="TM-XXXXX or email or nickname">
+      <button class="btn" onclick="findPlayer()">🔍 Find</button><span class="err" id="plErr"></span>
+      <div id="plResults" style="margin-top:12px"></div>
+    </div>
+    <div class="card" id="msgCard" style="display:none">
+      <div class="meta">Sending to: <b id="msgTo"></b></div>
+      <label for="msgTitle">Title</label>
+      <input id="msgTitle" class="inp" maxlength="100" placeholder="A message from TerraMine">
+      <label for="msgBody">Message</label>
+      <textarea id="msgBody" class="inp" rows="4" maxlength="500"></textarea>
+      <button class="btn" id="msgBtn" onclick="sendPlayerMessage()">📤 Send (in-app + push)</button>
+      <span class="ok" id="msgOk"></span><span class="err" id="msgErr"></span>
+    </div>
+  </div>
+
+  <!-- DAILY -->
+  <div class="panel" id="p-daily">
+    <div class="card">
+      <label for="dTitle">Notification title</label>
+      <input id="dTitle" class="inp" maxlength="100" placeholder="⛏️ Your mines are waiting!">
+      <label for="dBody">Notification body</label>
+      <textarea id="dBody" class="inp" rows="3" maxlength="300" placeholder="Log in to collect resources, run daily activities, and check on your properties."></textarea>
+      <label for="dUrl">Tap link (optional, Android only, terramine.app pages)</label>
+      <input id="dUrl" class="inp" maxlength="200" placeholder="https://terramine.app/pioneer-pass.html">
+      <div class="preview"><div class="meta">📱 Preview</div><div class="t" id="dPT"></div><div class="b" id="dPB"></div></div>
+      <button class="btn" id="dBtn" onclick="saveDaily()">💾 Save daily message</button>
+      <span class="ok" id="dOk"></span><span class="err" id="dErr"></span>
+    </div>
+  </div>
+
+  <!-- GLOBAL -->
+  <div class="panel" id="p-global">
+    <div class="warn">⚠️ This goes to every player. You'll see the recipient count and confirm before anything sends. Don't announce unreleased features or private rates.</div>
+    <div class="card">
+      <label for="gTitle">Title</label>
+      <input id="gTitle" class="inp" maxlength="100">
+      <label for="gBody">Message</label>
+      <textarea id="gBody" class="inp" rows="4" maxlength="500"></textarea>
+      <div class="checks" style="margin-top:12px"><label><input type="checkbox" id="gPush" checked> Push notification</label><label><input type="checkbox" id="gInApp" checked> In-app (notification bell)</label></div>
+      <button class="btn" id="gBtn" onclick="globalPreview()">Review &amp; send…</button>
+      <span class="err" id="gErr"></span>
+      <div id="gConfirm" style="display:none;margin-top:14px" class="warn">
+        <div id="gConfirmText"></div>
+        <button class="btn danger" id="gSendBtn" onclick="globalSend()">Yes, send to everyone</button>
+        <button class="btn sec" style="margin-left:8px" onclick="document.getElementById('gConfirm').style.display='none'">Cancel</button>
+      </div>
+      <div id="gDone" class="ok" style="margin:12px 0 0"></div>
+    </div>
+  </div>
+
+  <!-- STAFF -->
+  <div class="panel" id="p-staff">
+    <div class="card">
+      <div class="meta">The person needs a Firebase Authentication account first (Firebase Console → Authentication → Add user). Then add their email here. Staff can only use this page; they can't open the other admin pages.</div>
+      <label for="sEmail">Staff email</label><input id="sEmail" class="inp" placeholder="annelise@terramine.app">
+      <label for="sName">Name (optional)</label><input id="sName" class="inp" placeholder="Annelise">
+      <div class="checks" style="margin-top:12px">
+        <label><input type="checkbox" id="sp-feedback" checked> Feedback</label>
+        <label><input type="checkbox" id="sp-message" checked> Message players</label>
+        <label><input type="checkbox" id="sp-daily" checked> Daily notification</label>
+        <label><input type="checkbox" id="sp-global" checked> Global notifications</label>
+      </div>
+      <button class="btn" onclick="addStaff()">➕ Add / update staff</button><span class="ok" id="sOk"></span><span class="err" id="sErr"></span>
+    </div>
+    <div id="staffList"></div>
+  </div>
+</div>
+
+<div id="loginOverlay" style="position:fixed;inset:0;background:var(--bg);z-index:999;display:flex;align-items:center;justify-content:center;">
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:40px;width:360px;text-align:center;">
+    <div style="font-size:36px;margin-bottom:16px;">💬</div>
+    <div style="font-family:'Syne',sans-serif;font-size:20px;font-weight:800;color:var(--gold-light);margin-bottom:24px;">TerraMine Communications</div>
+    <input id="loginEmail" class="inp" type="email" placeholder="Email" style="margin-bottom:12px">
+    <input id="loginPass" class="inp" type="password" placeholder="Password" style="margin-bottom:20px">
+    <button id="loginBtn" class="btn" onclick="doLogin()" style="width:100%;margin-top:0">Sign In</button>
+    <div id="loginError" class="err" style="margin:12px 0 0"></div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js';
+  import { getFirestore, collection, getDocs, query, orderBy, limit, startAfter, doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js';
+  import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js';
+  import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-functions.js';
+
+  const app = initializeApp({
+    apiKey: "AIzaSyC9jTXIb-HR9qvYueh8cBIs5EFenNPkX4Y", authDomain: "terramine-5cda5.firebaseapp.com",
+    projectId: "terramine-5cda5", storageBucket: "terramine-5cda5.firebasestorage.app",
+    messagingSenderId: "183143680304", appId: "1:183143680304:web:16bcd69f0c33d690e8e0f5"
+  });
+  const db = getFirestore(app), auth = getAuth(app), fns = getFunctions(app);
+  const call = (n, d) => httpsCallable(fns, n)(d).then(r => r.data);
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ADMIN_UIDS = ['FNKqH32EF0czFeuInlx7maF9D2S2','PJxluS0qbzd61V3IpmodooHH3IG3']; // UI only; real checks are in rules/functions
+  const shortDate = iso => { try { return new Date(iso).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); } catch { return '—'; } };
+  const errMsg = e => (e && e.message ? e.message.replace(/^.*?: /,'') : 'Failed');
+
+  let perms = {}, isAdmin = false, selected = null;
+
+  onAuthStateChanged(auth, async user => {
+    if (!user) { $('app').style.display = 'none'; $('loginOverlay').style.display = 'flex'; $('logoutBtn').style.display = 'none'; return; }
+    $('whoEmail').textContent = user.email;
+    isAdmin = ADMIN_UIDS.includes(user.uid);
+    if (isAdmin) perms = { feedback:true, message:true, daily:true, global:true };
+    else {
+      try { const s = await getDoc(doc(db, 'staff', user.uid)); perms = s.exists() ? (s.data().perms || {}) : {}; } catch { perms = {}; }
+    }
+    $('loginOverlay').style.display = 'none'; $('logoutBtn').style.display = 'inline-block';
+    $('adminLink').style.display = isAdmin ? 'inline' : 'none';
+    const tabs = [['feedback','💬 Feedback'],['message','✉️ Message a player'],['daily','⏰ Daily notification'],['global','📣 Global notification']];
+    if (isAdmin) tabs.push(['staff','👥 Staff access']);
+    const avail = tabs.filter(([k]) => k === 'staff' || perms[k]);
+    if (!avail.length) { $('app').style.display = 'block'; $('tabs').innerHTML = '<div class="warn">Your account has no access to this page. Ask Scott to add you.</div>'; return; }
+    $('app').style.display = 'block';
+    $('tabs').innerHTML = avail.map(([k,l]) => `<button class="tab" data-t="${k}">${l}</button>`).join('');
+    $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.t));
+    showTab(avail[0][0]);
+  });
+
+  function showTab(k) {
+    $('tabs').querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.t === k));
+    document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'p-' + k));
+    if (k === 'feedback' && !allFeedback.length) loadFeedback(false);
+    if (k === 'daily') loadDaily();
+    if (k === 'staff') loadStaff();
+  }
+
+  window.doLogin = async () => {
+    $('loginError').textContent = ''; $('loginBtn').disabled = true;
+    try { await signInWithEmailAndPassword(auth, $('loginEmail').value.trim(), $('loginPass').value); }
+    catch { $('loginError').textContent = 'Invalid email or password.'; }
+    $('loginBtn').disabled = false;
+  };
+  $('loginPass').addEventListener('keydown', e => { if (e.key === 'Enter') window.doLogin(); });
+  window.doLogout = () => signOut(auth);
+
+  // ── Feedback ──
+  let allFeedback = [], lastDoc = null, curFilter = 'all';
+  window.loadFeedback = async (more) => {
+    try {
+      let q = query(collection(db, 'feedback'), orderBy('createdAt', 'desc'), limit(50));
+      if (more && lastDoc) q = query(collection(db, 'feedback'), orderBy('createdAt', 'desc'), startAfter(lastDoc), limit(50));
+      const snap = await getDocs(q);
+      if (!more) allFeedback = [];
+      allFeedback = allFeedback.concat(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      lastDoc = snap.docs[snap.docs.length - 1] || lastDoc;
+      $('fbMore').style.display = snap.size === 50 ? 'inline-block' : 'none';
+      renderFeedback();
+    } catch (e) { console.warn(e); $('fbList').innerHTML = '<div class="meta">Failed to load feedback.</div>'; }
+  };
+  $('fbFilters').querySelectorAll('.tab').forEach(b => b.onclick = () => {
+    $('fbFilters').querySelectorAll('.tab').forEach(x => x.classList.remove('active')); b.classList.add('active');
+    curFilter = b.dataset.f; renderFeedback();
+  });
+  function renderFeedback() {
+    const f = curFilter;
+    const items = f === 'all' ? allFeedback : f === 'new' ? allFeedback.filter(x => !x.status || x.status === 'new')
+      : f === 'unreplied' ? allFeedback.filter(x => !x.adminReply) : allFeedback.filter(x => x.type === f);
+    $('fbCount').textContent = `${items.length} shown · ${allFeedback.length} loaded`;
+    const lab = { general:'💬 General', bug:'🐛 Bug', feature:'✨ Feature', other:'📝 Other' };
+    $('fbList').innerHTML = items.length ? items.map(x => `
+      <div class="card" id="fb-${x.id}">
+        <div class="row"><span class="badge type-${esc(x.type)}">${lab[x.type] || esc(x.type)}</span>
+          <span>${(!x.status || x.status === 'new') ? '<span style="font-size:10px;color:var(--amber)">● NEW </span>' : ''}<button class="btn sec" onclick="markRead('${x.id}')">${(!x.status || x.status === 'new') ? 'Mark read' : '✓ Read'}</button></span></div>
+        <div class="meta">${esc(x.userEmail || 'Anonymous')} · ${x.createdAt ? shortDate(x.createdAt) : '—'}</div>
+        <div class="msg">${esc(x.message || '—')}</div>
+        <div id="rep-${x.id}">${x.adminReply ? `<div class="reply"><div class="lbl">↩ Reply · ${x.repliedAt ? shortDate(x.repliedAt) : ''} · ${esc(x.repliedBy || '')}</div><div class="msg">${esc(x.adminReply)}</div></div>` : ''}</div>
+        <button class="btn sec" onclick="toggleReply('${x.id}')">${x.adminReply ? '✏️ Edit reply' : '💬 Reply'}</button>
+        <div id="rf-${x.id}" style="display:none;margin-top:10px">
+          <textarea class="inp" id="ri-${x.id}" rows="3" maxlength="1000" placeholder="Player is notified in-app and by push.">${esc(x.adminReply || '')}</textarea>
+          <button class="btn" id="rb-${x.id}" onclick="sendReply('${x.id}')">📤 Send reply</button><span class="ok" id="ro-${x.id}"></span><span class="err" id="re-${x.id}"></span>
+        </div>
+      </div>`).join('') : '<div class="meta">Nothing here.</div>';
+  }
+  window.toggleReply = id => { const e = $('rf-' + id); e.style.display = e.style.display === 'none' ? 'block' : 'none'; };
+  window.markRead = async id => {
+    try { await setDoc(doc(db, 'feedback', id), { status: 'read' }, { merge: true });
+      const it = allFeedback.find(x => x.id === id); if (it) it.status = 'read'; renderFeedback(); } catch (e) { console.error(e); }
+  };
+  window.sendReply = async id => {
+    const text = $('ri-' + id).value.trim(); $('re-' + id).textContent = ''; $('ro-' + id).textContent = '';
+    if (!text) { $('re-' + id).textContent = 'Reply cannot be empty'; return; }
+    $('rb-' + id).disabled = true;
+    try {
+      const nowIso = new Date().toISOString(), by = auth.currentUser.email;
+      await setDoc(doc(db, 'feedback', id), { adminReply: text, repliedAt: nowIso, repliedBy: by, status: 'replied' }, { merge: true });
+      const it = allFeedback.find(x => x.id === id); if (it) Object.assign(it, { adminReply: text, repliedAt: nowIso, repliedBy: by, status: 'replied' });
+      $('rep-' + id).innerHTML = `<div class="reply"><div class="lbl">↩ Reply · ${shortDate(nowIso)} · ${esc(by)}</div><div class="msg">${esc(text)}</div></div>`;
+      $('ro-' + id).textContent = '✓ Sent — player notified';
+    } catch (e) { console.error(e); $('re-' + id).textContent = '✗ Failed to send'; }
+    $('rb-' + id).disabled = false;
+  };
+
+  // ── Message one player ──
+  window.findPlayer = async () => {
+    $('plErr').textContent = ''; $('plResults').innerHTML = ''; $('msgCard').style.display = 'none';
+    const q = $('plQuery').value.trim(); if (!q) return;
+    try {
+      const r = await call('staffFindPlayer', { query: q });
+      if (!r.players.length) { $('plErr').textContent = 'No player found (needs exact match).'; return; }
+      window.__players = r.players;
+      $('plResults').innerHTML = r.players.map((p, i) => `<div class="player"><span>${esc(p.nickname || '—')} · ${esc(p.referralCode || '—')} · ${esc(p.email || '—')}${p.banned ? ' · 🚫 banned' : ''}${p.hasPush ? '' : ' · no push token'}</span><button class="btn sec" onclick="pickPlayer(${i})">Select</button></div>`).join('');
+    } catch (e) { $('plErr').textContent = errMsg(e); }
+  };
+  window.pickPlayer = i => { selected = window.__players[i]; $('msgTo').textContent = `${selected.nickname || '—'} (${selected.referralCode || selected.uid})`; $('msgCard').style.display = 'block'; $('msgOk').textContent = ''; $('msgErr').textContent = ''; };
+  window.sendPlayerMessage = async () => {
+    $('msgOk').textContent = ''; $('msgErr').textContent = '';
+    const title = $('msgTitle').value.trim(), body = $('msgBody').value.trim();
+    if (!selected || !title || !body) { $('msgErr').textContent = 'Pick a player and enter a title and message.'; return; }
+    if (!confirm(`Send to ${selected.nickname || selected.uid}?\n\n"${title}"\n${body}`)) return;
+    $('msgBtn').disabled = true;
+    try { const r = await call('staffSendPlayerMessage', { uid: selected.uid, title, body });
+      $('msgOk').textContent = r.pushed ? '✓ Sent (in-app + push)' : '✓ Sent in-app (no push token)'; $('msgTitle').value = ''; $('msgBody').value = ''; }
+    catch (e) { $('msgErr').textContent = errMsg(e); }
+    $('msgBtn').disabled = false;
+  };
+
+  // ── Daily notification ──
+  async function loadDaily() {
+    try { const s = await getDoc(doc(db, 'config', 'dailyNotification'));
+      if (s.exists()) { const d = s.data(); $('dTitle').value = d.title || ''; $('dBody').value = d.body || ''; $('dUrl').value = d.url || ''; } } catch (e) { console.warn(e); }
+    dPrev();
+  }
+  function dPrev() { $('dPT').textContent = $('dTitle').value.trim() || '⛏️ Your mines are waiting!'; $('dPB').textContent = $('dBody').value.trim() || 'Log in to collect resources, run daily activities, and check on your properties.'; }
+  ['dTitle','dBody'].forEach(i => $(i).addEventListener('input', dPrev));
+  window.saveDaily = async () => {
+    $('dOk').textContent = ''; $('dErr').textContent = '';
+    const title = $('dTitle').value.trim(), body = $('dBody').value.trim(), url = $('dUrl').value.trim();
+    if (url && !/^https:\/\/terramine\.app\//i.test(url)) { $('dErr').textContent = 'Link must start with https://terramine.app/'; return; }
+    if (!title || !body) { $('dErr').textContent = 'Title and body cannot be empty'; return; }
+    $('dBtn').disabled = true;
+    try { await setDoc(doc(db, 'config', 'dailyNotification'), { title, body, url, updatedAt: new Date().toISOString() }); $('dOk').textContent = '✓ Saved'; }
+    catch (e) { console.error(e); $('dErr').textContent = '✗ Save failed'; }
+    $('dBtn').disabled = false;
+  };
+
+  // ── Global ──
+  window.globalPreview = async () => {
+    $('gErr').textContent = ''; $('gDone').textContent = ''; $('gConfirm').style.display = 'none';
+    const title = $('gTitle').value.trim(), body = $('gBody').value.trim();
+    if (!title || !body) { $('gErr').textContent = 'Enter a title and message.'; return; }
+    $('gBtn').disabled = true;
+    try { const r = await call('sendGlobalNotification', { title, body, confirm: false, push: $('gPush').checked, inApp: $('gInApp').checked });
+      $('gConfirmText').innerHTML = `<b>${esc(title)}</b><br>${esc(body)}<br><br>This will go to <b>${r.totalPlayers.toLocaleString()}</b> players (${r.playersWithPush.toLocaleString()} have push). It cannot be recalled.`;
+      $('gConfirm').style.display = 'block'; }
+    catch (e) { $('gErr').textContent = errMsg(e); }
+    $('gBtn').disabled = false;
+  };
+  window.globalSend = async () => {
+    $('gSendBtn').disabled = true; $('gDone').textContent = 'Sending… this can take a few minutes. Keep this tab open.';
+    try { const r = await call('sendGlobalNotification', { title: $('gTitle').value.trim(), body: $('gBody').value.trim(), confirm: true, push: $('gPush').checked, inApp: $('gInApp').checked });
+      $('gDone').textContent = `✓ Done — in-app ${r.inAppCount.toLocaleString()}, push sent ${r.pushSent.toLocaleString()}, push failed ${r.pushFailed.toLocaleString()}`;
+      $('gConfirm').style.display = 'none'; $('gTitle').value = ''; $('gBody').value = ''; }
+    catch (e) { $('gDone').textContent = ''; $('gErr').textContent = errMsg(e); }
+    $('gSendBtn').disabled = false;
+  };
+
+  // ── Staff (admin) ──
+  async function loadStaff() {
+    try { const snap = await getDocs(collection(db, 'staff'));
+      $('staffList').innerHTML = snap.docs.map(d => { const s = d.data(), p = s.perms || {};
+        return `<div class="card row"><div><b>${esc(s.name || s.email)}</b><div class="meta">${esc(s.email)} · ${Object.keys(p).filter(k => p[k]).join(', ') || 'no permissions'}</div></div><button class="btn sec" onclick="removeStaff('${d.id}')">Remove</button></div>`; }).join('') || '<div class="meta">No staff yet.</div>';
+    } catch (e) { $('staffList').innerHTML = '<div class="meta">Could not load staff.</div>'; }
+  }
+  window.addStaff = async () => {
+    $('sOk').textContent = ''; $('sErr').textContent = '';
+    const perms = {}; ['feedback','message','daily','global'].forEach(k => perms[k] = $('sp-' + k).checked);
+    try { await call('adminAddStaff', { email: $('sEmail').value.trim(), name: $('sName').value.trim(), perms }); $('sOk').textContent = '✓ Saved'; loadStaff(); }
+    catch (e) { $('sErr').textContent = errMsg(e); }
+  };
+  window.removeStaff = async uid => { if (!confirm('Remove this staff member?')) return; try { await call('adminRemoveStaff', { uid }); loadStaff(); } catch (e) { alert(errMsg(e)); } };
+</script>
+</body>
+</html>
