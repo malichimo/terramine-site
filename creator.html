@@ -30,6 +30,7 @@ button.s{background:transparent;border:1px solid var(--gold);color:var(--gold);p
    <div><label>Expires in (hours)</label><input id="cExp" type="number" min="1" value="72"></div></div>
   <div class="row"><div><label>Take TB from</label><select id="cSrc"><option value="pool">Gift pool</option><option value="own">My own TB</option></select></div>
    <div><label>Custom code (optional)</label><input id="cCustom" placeholder="BRONZE100" maxlength="24"></div></div>
+  <label>Message viewers see in their notification (optional, 200 max)</label><input id="cMsg" maxlength="200" placeholder="Thanks for watching the stream! 🎉">
   <div class="meta" id="cTotal" style="margin-top:10px"></div>
   <button id="cBtn" onclick="createCode()">Create code</button><div class="ok" id="cOk"></div><div class="err" id="cErr"></div>
   <div class="warn">TB is set aside when you create the code. Close a code any time to get the unclaimed TB back. Viewers redeem at terramine.app/gift.html. One claim per player per code.</div></div>
@@ -37,6 +38,7 @@ button.s{background:transparent;border:1px solid var(--gold);color:var(--gold);p
   <div class="row"><div><label>Player's referral code</label><input id="dTo" placeholder="TM-XXXXX"></div>
    <div><label>TB (max 5,000)</label><input id="dAmt" type="number" min="1" max="5000"></div>
    <div><label>Take TB from</label><select id="dSrc"><option value="pool">Gift pool</option><option value="own">My own TB</option></select></div></div>
+  <label>Message to the player (optional, 200 max)</label><input id="dMsg" maxlength="200" placeholder="Congrats on the win!">
   <button id="dBtn" onclick="sendDirect()">Send gift</button><div class="ok" id="dOk"></div><div class="err" id="dErr"></div></div>
  <div class="card"><h2>Your codes</h2><div id="codes" class="meta">Loading…</div></div>
 </div></div>
@@ -65,17 +67,17 @@ function tot(){const t=(+$('cEach').value||0)*(+$('cMax').value||0);$('cTotal').
 window.google=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider())}catch{$('lerr').textContent='Sign-in failed.'}};
 window.emailLogin=async()=>{try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}catch{$('lerr').textContent='Invalid email or password.'}};
 window.createCode=async()=>{$('cOk').textContent='';$('cErr').textContent='';$('cBtn').disabled=true;
- try{const r=await call('creatorCreateCode',{tbEach:+$('cEach').value,maxClaims:+$('cMax').value,expiresHours:+$('cExp').value||72,source:$('cSrc').value,customCode:$('cCustom').value.trim()||undefined});
-  $('cOk').textContent=`✓ Code ${r.code} created (${r.total.toLocaleString()} TB set aside). Link: terramine.app/gift.html?code=${r.code}`;$('cCustom').value='';reload()}
+ try{const r=await call('creatorCreateCode',{tbEach:+$('cEach').value,maxClaims:+$('cMax').value,expiresHours:+$('cExp').value||72,source:$('cSrc').value,customCode:$('cCustom').value.trim()||undefined,message:$('cMsg').value.trim()||undefined});
+  $('cOk').textContent=`✓ Code ${r.code} created (${r.total.toLocaleString()} TB set aside). Link: terramine.app/gift.html?code=${r.code}`;$('cCustom').value='';$('cMsg').value='';reload()}
  catch(e){$('cErr').textContent=em(e)}$('cBtn').disabled=false};
 window.sendDirect=async()=>{$('dOk').textContent='';$('dErr').textContent='';
  const to=$('dTo').value.trim(),amt=+$('dAmt').value;if(!to||!amt){$('dErr').textContent='Enter a referral code and amount.';return}
  if(!confirm(`Send ${amt.toLocaleString()} TB to ${to}?`))return;$('dBtn').disabled=true;
- try{const r=await call('creatorSendDirect',{recipient:to,amount:amt,source:$('dSrc').value});$('dOk').textContent=`✓ Sent ${amt.toLocaleString()} TB to ${r.nickname||to}`;$('dTo').value='';$('dAmt').value='';reload()}
+ try{const r=await call('creatorSendDirect',{recipient:to,amount:amt,source:$('dSrc').value,message:$('dMsg').value.trim()||undefined});$('dOk').textContent=`✓ Sent ${amt.toLocaleString()} TB to ${r.nickname||to}`;$('dTo').value='';$('dAmt').value='';$('dMsg').value='';reload()}
  catch(e){$('dErr').textContent=em(e)}$('dBtn').disabled=false};
 window.closeCode=async code=>{if(!confirm('Close '+code+' and refund unclaimed TB?'))return;try{const r=await call('closeGiftCode',{code});alert('Closed. Refunded '+r.refunded.toLocaleString()+' TB.');reload()}catch(e){alert(em(e))}};
 async function loadCodes(){try{const s=await getDocs(query(collection(db,'giftCodes'),where('creatorUid','==',uid)));
  const rows=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
- $('codes').innerHTML=rows.length?rows.map(g=>`<div class="code"><div><b>${esc(g.id)}</b> · ${g.tbEach.toLocaleString()} TB × ${g.maxClaims} · ${g.claimed||0} claimed · ${g.source==='own'?'own TB':'pool'}<div class="meta">${g.active?'Active · expires '+new Date(g.expiresAt).toLocaleString():'Closed'}</div></div>${g.active?`<button class="s" onclick="closeCode('${esc(g.id)}')">Close &amp; refund</button>`:''}</div>`).join(''):'No codes yet.'}
+ $('codes').innerHTML=rows.length?rows.map(g=>`<div class="code"><div><b>${esc(g.id)}</b> · ${g.tbEach.toLocaleString()} TB × ${g.maxClaims} · ${g.claimed||0} claimed${g.message?' · “'+esc(g.message)+'”':''} · ${g.source==='own'?'own TB':'pool'}<div class="meta">${g.active?'Active · expires '+new Date(g.expiresAt).toLocaleString():'Closed'}</div></div>${g.active?`<button class="s" onclick="closeCode('${esc(g.id)}')">Close &amp; refund</button>`:''}</div>`).join(''):'No codes yet.'}
  catch(e){$('codes').textContent='Could not load codes.'}}
 </script></body></html>

@@ -42,7 +42,7 @@ window.google=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider())
 window.emailLogin=async()=>{try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}catch(e){say('Invalid email or password.','err')}};
 window.out=()=>signOut(auth);
 window.redeem=async()=>{say('');$('rb').disabled=true;
- try{const r=(await httpsCallable(fns,'redeemGiftCode')({code:$('code').value})).data;say(`🎉 You got ${r.tb.toLocaleString()} TB from ${r.creatorName}!`,'ok');$('code').value=''}
+ try{const r=(await httpsCallable(fns,'redeemGiftCode')({code:$('code').value})).data;say(`🎉 You got ${r.tb.toLocaleString()} TB from ${r.creatorName}!`+(r.message?' “'+r.message+'”':''),'ok');$('code').value=''}
  catch(e){say((e.message||'Something went wrong').replace(/^.*?: /,''),'err')}
  $('rb').disabled=false};
 </script></body></html>
