@@ -126,6 +126,18 @@
     </div>
   </div>
 
+  <!-- CREATORS (admin only) -->
+  <div class="panel" id="p-creators">
+    <div class="card">
+      <div class="meta">Approve a creator by their player email or referral code. They sign in at terramine.app/creator.html. Their gift pool can only be given away, never spent.</div>
+      <label for="crId">Creator email or referral code</label><input id="crId" class="inp" placeholder="TM-XXXXX or email">
+      <label for="crName">Display name (shown to viewers)</label><input id="crName" class="inp" placeholder="Bronze">
+      <label for="crLimit">Daily gift limit (TB, optional, default 100,000)</label><input id="crLimit" class="inp" type="number" min="1">
+      <button class="btn" onclick="saveCreator()">➕ Add / update creator</button><span class="ok" id="crOk"></span><span class="err" id="crErr"></span>
+    </div>
+    <div id="creatorList"></div>
+  </div>
+
   <!-- STAFF -->
   <div class="panel" id="p-staff">
     <div class="card">
@@ -187,8 +199,8 @@
     $('loginOverlay').style.display = 'none'; $('logoutBtn').style.display = 'inline-block';
     $('adminLink').style.display = isAdmin ? 'inline' : 'none';
     const tabs = [['feedback','💬 Feedback'],['message','✉️ Message a player'],['daily','⏰ Daily notification'],['global','📣 Global notification']];
-    if (isAdmin) tabs.push(['staff','👥 Staff access']);
-    const avail = tabs.filter(([k]) => k === 'staff' || perms[k]);
+    if (isAdmin) { tabs.push(['creators','🎁 Creators']); tabs.push(['staff','👥 Staff access']); }
+    const avail = tabs.filter(([k]) => k === 'staff' || k === 'creators' || perms[k]);
     if (!avail.length) { $('app').style.display = 'block'; $('tabs').innerHTML = '<div class="warn">Your account has no access to this page. Ask Scott to add you.</div>'; return; }
     $('app').style.display = 'block';
     $('tabs').innerHTML = avail.map(([k,l]) => `<button class="tab" data-t="${k}">${l}</button>`).join('');
@@ -202,6 +214,7 @@
     if (k === 'feedback' && !allFeedback.length) loadFeedback(false);
     if (k === 'daily') loadDaily();
     if (k === 'staff') loadStaff();
+    if (k === 'creators') loadCreators();
   }
 
   window.doLogin = async () => {
@@ -348,6 +361,28 @@
     catch (e) { $('sErr').textContent = errMsg(e); }
   };
   window.removeStaff = async uid => { if (!confirm('Remove this staff member?')) return; try { await call('adminRemoveStaff', { uid }); loadStaff(); } catch (e) { alert(errMsg(e)); } };
+
+  // ── Creators (admin) ──
+  async function loadCreators() {
+    try { const snap = await getDocs(collection(db, 'creators'));
+      $('creatorList').innerHTML = snap.docs.map(d => { const c = d.data();
+        return `<div class="card row"><div><b>${esc(c.name)}</b> ${c.enabled ? '' : '(disabled)'}<div class="meta">${esc(c.email || '')} · ${esc(c.referralCode || '')} · pool ${(c.giftPool || 0).toLocaleString()} TB · daily limit ${(c.dailyLimitTb || 0).toLocaleString()}</div></div>
+        <span><button class="btn sec" onclick="fundPool('${d.id}')">± Pool</button> <button class="btn sec" onclick="toggleCreator('${esc(c.referralCode || c.email)}','${esc(c.name)}',${!c.enabled})">${c.enabled ? 'Disable' : 'Enable'}</button></span></div>`; }).join('') || '<div class="meta">No creators yet.</div>';
+    } catch (e) { $('creatorList').innerHTML = '<div class="meta">Could not load creators (rules deployed?).</div>'; }
+  }
+  window.saveCreator = async () => {
+    $('crOk').textContent = ''; $('crErr').textContent = '';
+    try { const lim = $('crLimit').value ? +$('crLimit').value : undefined;
+      await call('adminSetCreator', { identifier: $('crId').value.trim(), name: $('crName').value.trim() || undefined, dailyLimitTb: lim, enabled: true });
+      $('crOk').textContent = '✓ Saved'; loadCreators(); } catch (e) { $('crErr').textContent = errMsg(e); }
+  };
+  window.toggleCreator = async (id, name, enabled) => { try { await call('adminSetCreator', { identifier: id, name, enabled }); loadCreators(); } catch (e) { alert(errMsg(e)); } };
+  window.fundPool = async uid => {
+    const a = prompt('TB to ADD to the gift pool (use a negative number to remove):'); if (!a) return;
+    const reason = prompt('Reason (required, goes in the audit log):'); if (!reason) return;
+    if (!confirm(`Change pool by ${Number(a).toLocaleString()} TB?\nReason: ${reason}`)) return;
+    try { const r = await call('adminFundCreatorPool', { uid, amount: Number(a), reason }); alert(`Pool: ${r.before.toLocaleString()} → ${r.after.toLocaleString()} TB`); loadCreators(); } catch (e) { alert(errMsg(e)); }
+  };
 </script>
 </body>
 </html>

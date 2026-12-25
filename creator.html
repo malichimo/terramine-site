@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TerraMine Creator Gifts</title><link rel="icon" type="image/png" href="/logo.png?v=2">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d0a07;--surface:#1a1208;--surface2:#241a0d;--gold:#c8922a;--gold-light:#f0b84a;--text:#f0e6d0;--muted:#8a7560;--green:#4caf6e;--red:#e05050;--border:rgba(200,146,42,.2)}
+*{box-sizing:border-box;margin:0}body{font-family:'DM Mono',monospace;background:var(--bg);color:var(--text);min-height:100vh;padding:20px}
+.wrap{max-width:760px;margin:0 auto}h1{font-family:'Syne',sans-serif;color:var(--gold-light);font-size:24px;margin-bottom:4px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin:14px 0}
+h2{font-size:13px;color:var(--gold);margin-bottom:12px;text-transform:uppercase;letter-spacing:1px}
+label{display:block;font-size:11px;color:var(--muted);margin:10px 0 5px}
+input,select{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px;color:var(--text);font-family:inherit;font-size:13px;outline:none}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1;min-width:140px}
+button{background:var(--gold);color:var(--bg);border:0;border-radius:8px;padding:10px 16px;font-family:inherit;font-size:12px;font-weight:500;cursor:pointer;margin-top:12px}
+button.s{background:transparent;border:1px solid var(--gold);color:var(--gold);padding:4px 10px;margin:0;font-size:11px}button:disabled{opacity:.5}
+.big{font-size:28px;color:var(--gold-light);font-family:'Syne',sans-serif}.meta{font-size:11px;color:var(--muted)}
+.ok{color:var(--green);font-size:12px;margin-top:10px}.err{color:var(--red);font-size:12px;margin-top:10px}
+.code{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--border);font-size:12px;flex-wrap:wrap}
+.hide{display:none}.warn{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5}
+</style></head><body><div class="wrap">
+<h1>🎁 Creator Gifts</h1><div class="meta" id="who">Sign in with your TerraMine account.</div>
+<div class="card" id="signin"><button onclick="google()">Sign in with Google</button>
+ <label>or email</label><input id="em" type="email" placeholder="Email"><label>Password</label><input id="pw" type="password"><button onclick="emailLogin()">Sign in</button><div class="err" id="lerr"></div></div>
+<div id="app" class="hide">
+ <div class="card"><div class="meta">Gift pool (funded by TerraMine, can only be given away)</div><div class="big" id="pool">—</div>
+  <div class="meta" id="daily"></div></div>
+ <div class="card"><h2>Create a claim code</h2>
+  <div class="row"><div><label>TB per viewer</label><input id="cEach" type="number" min="1" max="10000" value="100"></div>
+   <div><label>Number of viewers</label><input id="cMax" type="number" min="1" max="2000" value="50"></div>
+   <div><label>Expires in (hours)</label><input id="cExp" type="number" min="1" value="72"></div></div>
+  <div class="row"><div><label>Take TB from</label><select id="cSrc"><option value="pool">Gift pool</option><option value="own">My own TB</option></select></div>
+   <div><label>Custom code (optional)</label><input id="cCustom" placeholder="BRONZE100" maxlength="24"></div></div>
+  <div class="meta" id="cTotal" style="margin-top:10px"></div>
+  <button id="cBtn" onclick="createCode()">Create code</button><div class="ok" id="cOk"></div><div class="err" id="cErr"></div>
+  <div class="warn">TB is set aside when you create the code. Close a code any time to get the unclaimed TB back. Viewers redeem at terramine.app/gift.html. One claim per player per code.</div></div>
+ <div class="card"><h2>Send directly</h2>
+  <div class="row"><div><label>Player's referral code</label><input id="dTo" placeholder="TM-XXXXX"></div>
+   <div><label>TB (max 5,000)</label><input id="dAmt" type="number" min="1" max="5000"></div>
+   <div><label>Take TB from</label><select id="dSrc"><option value="pool">Gift pool</option><option value="own">My own TB</option></select></div></div>
+  <button id="dBtn" onclick="sendDirect()">Send gift</button><div class="ok" id="dOk"></div><div class="err" id="dErr"></div></div>
+ <div class="card"><h2>Your codes</h2><div id="codes" class="meta">Loading…</div></div>
+</div></div>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js';
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signInWithPopup,GoogleAuthProvider} from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js';
+import {getFirestore,doc,getDoc,collection,query,where,getDocs,orderBy} from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js';
+import {getFunctions,httpsCallable} from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-functions.js';
+const app=initializeApp({apiKey:"AIzaSyC9jTXIb-HR9qvYueh8cBIs5EFenNPkX4Y",authDomain:"terramine-5cda5.firebaseapp.com",projectId:"terramine-5cda5",appId:"1:183143680304:web:16bcd69f0c33d690e8e0f5"});
+const auth=getAuth(app),db=getFirestore(app),fns=getFunctions(app),$=i=>document.getElementById(i);
+const call=(n,d)=>httpsCallable(fns,n)(d).then(r=>r.data);const em=e=>(e.message||'Failed').replace(/^.*?: /,'');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let uid=null;
+onAuthStateChanged(auth,async u=>{
+ if(!u){uid=null;$('signin').classList.remove('hide');$('app').classList.add('hide');return}
+ uid=u.uid;$('signin').classList.add('hide');
+ let c=null;try{const s=await getDoc(doc(db,'creators',u.uid));c=s.exists()?s.data():null}catch{}
+ if(!c||c.enabled!==true){$('who').textContent='This account isn\'t set up for creator gifts. Contact Scott at scott@terramine.app.';return}
+ $('who').textContent='Signed in as '+c.name+' ('+u.email+')';$('app').classList.remove('hide');refresh(c);loadCodes();
+});
+function refresh(c){const today=new Date().toISOString().slice(0,10);const used=c.spentDay===today?(c.spentToday||0):0;
+ $('pool').textContent=(c.giftPool||0).toLocaleString()+' TB';$('daily').textContent=`Daily gift limit: ${(c.dailyLimitTb||0).toLocaleString()} TB · used today: ${used.toLocaleString()} TB`}
+async function reload(){const s=await getDoc(doc(db,'creators',uid));refresh(s.data());loadCodes()}
+function tot(){const t=(+$('cEach').value||0)*(+$('cMax').value||0);$('cTotal').textContent='Total set aside: '+t.toLocaleString()+' TB'}
+['cEach','cMax'].forEach(i=>$(i).addEventListener('input',tot));tot();
+window.google=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider())}catch{$('lerr').textContent='Sign-in failed.'}};
+window.emailLogin=async()=>{try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}catch{$('lerr').textContent='Invalid email or password.'}};
+window.createCode=async()=>{$('cOk').textContent='';$('cErr').textContent='';$('cBtn').disabled=true;
+ try{const r=await call('creatorCreateCode',{tbEach:+$('cEach').value,maxClaims:+$('cMax').value,expiresHours:+$('cExp').value||72,source:$('cSrc').value,customCode:$('cCustom').value.trim()||undefined});
+  $('cOk').textContent=`✓ Code ${r.code} created (${r.total.toLocaleString()} TB set aside). Link: terramine.app/gift.html?code=${r.code}`;$('cCustom').value='';reload()}
+ catch(e){$('cErr').textContent=em(e)}$('cBtn').disabled=false};
+window.sendDirect=async()=>{$('dOk').textContent='';$('dErr').textContent='';
+ const to=$('dTo').value.trim(),amt=+$('dAmt').value;if(!to||!amt){$('dErr').textContent='Enter a referral code and amount.';return}
+ if(!confirm(`Send ${amt.toLocaleString()} TB to ${to}?`))return;$('dBtn').disabled=true;
+ try{const r=await call('creatorSendDirect',{recipient:to,amount:amt,source:$('dSrc').value});$('dOk').textContent=`✓ Sent ${amt.toLocaleString()} TB to ${r.nickname||to}`;$('dTo').value='';$('dAmt').value='';reload()}
+ catch(e){$('dErr').textContent=em(e)}$('dBtn').disabled=false};
+window.closeCode=async code=>{if(!confirm('Close '+code+' and refund unclaimed TB?'))return;try{const r=await call('closeGiftCode',{code});alert('Closed. Refunded '+r.refunded.toLocaleString()+' TB.');reload()}catch(e){alert(em(e))}};
+async function loadCodes(){try{const s=await getDocs(query(collection(db,'giftCodes'),where('creatorUid','==',uid)));
+ const rows=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
+ $('codes').innerHTML=rows.length?rows.map(g=>`<div class="code"><div><b>${esc(g.id)}</b> · ${g.tbEach.toLocaleString()} TB × ${g.maxClaims} · ${g.claimed||0} claimed · ${g.source==='own'?'own TB':'pool'}<div class="meta">${g.active?'Active · expires '+new Date(g.expiresAt).toLocaleString():'Closed'}</div></div>${g.active?`<button class="s" onclick="closeCode('${esc(g.id)}')">Close &amp; refund</button>`:''}</div>`).join(''):'No codes yet.'}
+ catch(e){$('codes').textContent='Could not load codes.'}}
+</script></body></html>
