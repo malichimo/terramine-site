@@ -1112,13 +1112,13 @@
 
   // ── Actions ────────────────────────────────────────────────────────────
   // Paid (from 'pending'): does the same re-validation "Approve" used to do
-  // (amount, PayPal email, account status, $200/30-day cap, 24h cooldown),
+  // (amount, PayPal email, account status, $50/30-day cap, 24h cooldown),
   // then immediately marks paid — one click instead of two, since in
   // practice both happen in the same sitting during the morning batch.
   window.approveAndPay = async (requestId, nickname) => {
     const req = allRequests.find(r => r.id === requestId);
     const methodLabel = req?.payoutMethod === 'tango' ? 'Tango gift card' : 'PayPal';
-    if (!confirm(`Mark ${nickname}'s redemption as PAID?\n\nThis re-checks the amount, email, account status, $200/30-day cap, and 24h cooldown, then marks it paid in one step. Only do this AFTER you've actually sent the ${methodLabel} payout — if anything's off, it'll tell you why instead of marking paid.`)) return;
+    if (!confirm(`Mark ${nickname}'s redemption as PAID?\n\nThis re-checks the amount, email, account status, $50/30-day cap, and 24h cooldown, then marks it paid in one step. Only do this AFTER you've actually sent the ${methodLabel} payout — if anything's off, it'll tell you why instead of marking paid.`)) return;
 
     try {
       await adminUpdateWithdrawalStatus({ requestId, newStatus: 'approved_unpaid' });

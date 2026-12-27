@@ -837,7 +837,14 @@
   const auth = getAuth(app);
 
   // ── Auth ────────────────────────────────────────────────────────
+  const ADMIN_UIDS = ['FNKqH32EF0czFeuInlx7maF9D2S2', 'PJxluS0qbzd61V3IpmodooHH3IG3'];
   onAuthStateChanged(auth, async (user) => {
+    if (user && !ADMIN_UIDS.includes(user.uid)) {
+      // Not an admin: never reveal the dashboard (Firestore rules also block the data)
+      try { await signOut(auth); } catch (e) {}
+      document.getElementById('loginOverlay').style.display = 'flex';
+      return;
+    }
     if (user) {
       document.getElementById('loginOverlay').style.display = 'none';
       document.getElementById('logoutBtn').style.display = 'inline-block';
@@ -951,7 +958,8 @@
   // ── Fast initial load from adminStats/global ─────────────────────────────
   async function loadFromCache() {
     try {
-      const snap = await getDoc(doc(db, 'adminStats', 'global'));
+      // Dec 26, 2026: sensitive totals live in admin-only adminStats/private; adminStats/global is public (homepage) and holds only member/property counts.
+      const snap = await getDoc(doc(db, 'adminStats', 'private'));
       if (!snap.exists()) return false;
       const s = snap.data();
       const fmt2 = n => n >= 1000000 ? (n/1000000).toFixed(1)+'M' : n >= 1000 ? (n/1000).toFixed(1)+'K' : String(Math.round(n));
@@ -1117,7 +1125,14 @@
 
       // ── Sync aggregate stats to adminStats/global ───────────────
       try {
+        // Public doc: counts only (homepage reads this, no sign-in required)
         await setDoc(doc(db, 'adminStats', 'global'), {
+          totalUsers:          total,
+          totalPropertiesSold: propCount,
+          updatedAt:           new Date().toISOString()
+        });
+        // Private doc: admin-only (rules: adminStats/{other} requires isAdmin)
+        await setDoc(doc(db, 'adminStats', 'private'), {
           totalUsers:          total,
           totalPropertiesSold: propCount,
           active7d:            active7,
