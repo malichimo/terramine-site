@@ -838,7 +838,7 @@
   const auth = getAuth(app);
 
   // ── Auth ────────────────────────────────────────────────────────
-  const ADMIN_UIDS = ['FNKqH32EF0czFeuInlx7maF9D2S2', 'PJxluS0qbzd61V3IpmodooHH3IG3'];
+  const ADMIN_UIDS = ['FNKqH32EF0czFeuInlx7maF9D2S2', 'PJxluS0qbzd61V3IpmodooHH3IG3','oyksbxT2auT0mDkI3QjQy00084K2'];
   onAuthStateChanged(auth, async (user) => {
     if (user && !ADMIN_UIDS.includes(user.uid)) {
       // Not an admin: never reveal the dashboard (Firestore rules also block the data)

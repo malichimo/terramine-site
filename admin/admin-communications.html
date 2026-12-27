@@ -182,7 +182,7 @@
   const call = (n, d) => httpsCallable(fns, n)(d).then(r => r.data);
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const ADMIN_UIDS = ['FNKqH32EF0czFeuInlx7maF9D2S2','PJxluS0qbzd61V3IpmodooHH3IG3']; // UI only; real checks are in rules/functions
+  const ADMIN_UIDS = ['FNKqH32EF0czFeuInlx7maF9D2S2','PJxluS0qbzd61V3IpmodooHH3IG3','oyksbxT2auT0mDkI3QjQy00084K2']; // UI only; real checks are in rules/functions
   const shortDate = iso => { try { return new Date(iso).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); } catch { return '—'; } };
   const errMsg = e => (e && e.message ? e.message.replace(/^.*?: /,'') : 'Failed');
 
