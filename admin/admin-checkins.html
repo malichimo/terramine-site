@@ -270,6 +270,7 @@
   .search-result-uid { font-size: 10px; color: var(--text-muted); opacity: 0.8; }
 
   /* Date range filter */
+  .photo-country { font-size: 11px; color: var(--text); margin: 2px 0 6px; }
   .date-filter-row {
     display: flex;
     align-items: center;
@@ -775,6 +776,16 @@
     <span class="date-filter-label" id="dateFilterStatus"></span>
   </div>
 
+  <!-- Country filter (Dec 28, 2026). checkIns.country = the mine's country, written server-side by submitCheckInV2. -->
+  <div class="date-filter-row">
+    <span class="date-filter-label">Country</span>
+    <select id="countrySelect" class="date-input" onchange="applyCountryFilter()">
+      <option value="">All countries</option>
+    </select>
+    <button class="clear-date-btn" id="clearCountryBtn" onclick="clearCountryFilter()" style="display:none;">✕ Clear Country</button>
+    <span class="date-filter-label">Country is the mine's location (check-ins before Aug 2026 may have none). Combining it with other filters may need a new Firestore index.</span>
+  </div>
+
   <!-- User filter bar -->
   <div class="filter-bar" id="filterBar">
     <button class="clear-filter-btn" onclick="clearUserFilter()">← Back to All Photos</button>
@@ -879,6 +890,7 @@
   let activeFilterField = 'userId';
   let activeDateStart = null; // ISO string, inclusive
   let activeDateEnd = null;   // ISO string, inclusive
+  let activeCountry = null;   // Dec 28, 2026: two-letter code, or '__none__' for check-ins whose mine had no country
   let showFlaggedOnly = false; // filters to selfScanFlagged==true (dailyPhotoModerationScan, Aug 13, 2026)
 
   // Keep both "Load More" buttons (top toolbar + bottom of grid) in sync —
@@ -1220,6 +1232,9 @@
     if (showFlaggedOnly) {
       constraints.push(where('selfScanFlagged', '==', true));
     }
+    if (activeCountry) {
+      constraints.push(where('country', '==', activeCountry === '__none__' ? null : activeCountry));
+    }
     if (activeFilterUserId) {
       constraints.push(where(activeFilterField, '==', activeFilterUserId));
     }
@@ -1232,7 +1247,7 @@
 
     constraints.push(orderBy('timestamp', 'desc'));
 
-    const hasAnyFilter = !!(activeFilterUserId || activeDateStart || activeDateEnd || showFlaggedOnly);
+    const hasAnyFilter = !!(activeFilterUserId || activeDateStart || activeDateEnd || showFlaggedOnly || activeCountry);
     const cursor = getCursor();
     if (isLoadMore && lastDoc) {
       constraints.push(startAfter(lastDoc));
@@ -1252,7 +1267,7 @@
 
     try {
       const cursor = getCursor();
-      const hasAnyFilter = !!(activeFilterUserId || activeDateStart || activeDateEnd || showFlaggedOnly);
+      const hasAnyFilter = !!(activeFilterUserId || activeDateStart || activeDateEnd || showFlaggedOnly || activeCountry);
       const q = query(collection(db, 'checkIns'), ...buildQueryConstraints(isLoadMore));
 
       const snap = await getDocs(q);
@@ -1261,6 +1276,8 @@
         let msg;
         if (showFlaggedOnly) {
           msg = 'No flagged photos found. Either the scan hasn\'t caught up yet, or everything loaded is clean.';
+        } else if (activeCountry) {
+          msg = `No photos found for ${activeCountry === '__none__' ? 'check-ins with no country' : activeCountry} with the current filters.`;
         } else if (activeFilterUserId && (activeDateStart || activeDateEnd)) {
           msg = `No photos found for ${activeFilterNickname} in this date range.`;
         } else if (activeFilterUserId) {
@@ -1316,6 +1333,14 @@
     } catch(e) {
       console.error('Load failed:', e);
       showToast('Load failed — check console. You may need a Firestore index.', 'error');
+      const m = String((e && e.message) || '').match(/https:\/\/console\.firebase\.google\.com\S+/);
+      if (m && !isLoadMore) {
+        document.getElementById('photoGrid').innerHTML = `
+          <div class="empty-state">
+            <div class="icon">🧭</div>
+            <div>This filter combination needs a Firestore index. <a href="${escHtml(m[0])}" target="_blank" rel="noopener" style="color:var(--gold);">Create it here</a>, wait a few minutes for it to build, then try again.</div>
+          </div>`;
+      }
     } finally {
       btn.disabled = false;
       btn.textContent = '📥 Load Latest Photos';
@@ -1325,6 +1350,50 @@
 
   window.loadMore = function() {
     loadPhotos(true);
+  };
+
+  // ── Country (Dec 28, 2026) ────────────────────────────────────────
+  const COUNTRY_CODES = 'AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CD CF CG CH CI CK CL CM CN CO CR CU CV CW CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SI SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' ');
+  const regionNames = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) { return null; } })();
+  function countryName(code) { try { return (regionNames && regionNames.of(code)) || code; } catch (e) { return code; } }
+  function countryFlag(code) {
+    if (!/^[A-Z]{2}$/.test(code || '')) return '🌍';
+    return String.fromCodePoint(...[...code].map(c => 127397 + c.charCodeAt(0)));
+  }
+  function countryLabel(code) {
+    if (!code) return '🌍 <span style="color:var(--text-muted);">No country</span>';
+    return `${countryFlag(code)} ${escHtml(code)} <span style="color:var(--text-muted);">${escHtml(countryName(code))}</span>`;
+  }
+  (function fillCountrySelect() {
+    const sel = document.getElementById('countrySelect');
+    if (!sel) return;
+    const none = document.createElement('option');
+    none.value = '__none__'; none.textContent = 'No country recorded';
+    sel.appendChild(none);
+    COUNTRY_CODES.map(c => ({ c, n: countryName(c) })).sort((a, b) => a.n.localeCompare(b.n)).forEach(({ c, n }) => {
+      const o = document.createElement('option');
+      o.value = c; o.textContent = `${countryFlag(c)} ${n} (${c})`;
+      sel.appendChild(o);
+    });
+  })();
+  function resetForReload() {
+    lastDoc = null;
+    sessionLoaded = 0;
+    document.getElementById('sessionCount').textContent = '0';
+    document.getElementById('shownCount').textContent = '0';
+    document.getElementById('photoGrid').innerHTML = '';
+    setLoadMoreVisible(false);
+  }
+  window.applyCountryFilter = function() {
+    const v = document.getElementById('countrySelect').value;
+    activeCountry = v || null;
+    document.getElementById('clearCountryBtn').style.display = activeCountry ? 'inline-block' : 'none';
+    resetForReload();
+    loadPhotos(false);
+  };
+  window.clearCountryFilter = function() {
+    document.getElementById('countrySelect').value = '';
+    window.applyCountryFilter();
   };
 
   function renderPhotoCard(docId, data, grid) {
@@ -1373,6 +1442,7 @@
           <div class="photo-nickname" onclick="filterByUser('${escHtml(userId)}', '${escHtml(nickname)}')" title="Click to see all photos from ${escHtml(nickname)}">${escHtml(nickname)}</div>
           <div class="photo-date">${dateStr}</div>
         </div>
+        <div class="photo-country" title="Country of the mine this check-in was at">${countryLabel(data.country)}</div>
         ${isFlagged ? scoresLine : ''}
         ${message ? `<div class="photo-message">${escHtml(message)}</div>` : ''}
         <div class="photo-ids">
