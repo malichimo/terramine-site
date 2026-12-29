@@ -354,6 +354,7 @@
         <button class="nav-btn" id="paypalCsvBtn" title="Download a PayPal mass-pay CSV of every PENDING PayPal request whose To Be Paid box is ticked (ignores the tab/search filters)" onclick="downloadPaypalMassPayCsv()">📥 PayPal CSV</button>
         <button class="nav-btn" id="paypalPaidBtn" style="display:none;" title="Marks every request from your last downloaded PayPal CSV as Paid. Only use after PayPal accepted the file." onclick="markCsvBatchPaid('paypal')">✅ Mark last CSV as Paid</button>
         <button class="nav-btn" id="paypalApiBtn" title="Pays every PENDING PayPal request that is ticked To Be Paid and Referral fraud checked, directly through the PayPal API. Checks first and asks you to confirm. A request is marked Paid only when PayPal confirms it." onclick="payPaypalViaApi()">⚡ Pay via PayPal API</button>
+        <button class="nav-btn" id="tangoApiBtn" style="display:none;" title="Pays every PENDING Tango request that is ticked To Be Paid and Referral fraud checked, directly through the Tango API (gift card or Venmo, as the player chose). Checks first and asks you to confirm. A request is marked Paid only when Tango confirms the order is COMPLETE." onclick="payTangoViaApi()">⚡ Pay via Tango API</button>
         <button class="nav-btn" id="tangoCsvBtn" style="display:none;" title="Download a Tango bulk-send CSV of every PENDING Tango request whose To Be Paid box is ticked (ignores the tab/search filters)" onclick="downloadTangoCsv()">📥 Tango CSV</button>
         <button class="nav-btn" id="tangoPaidBtn" style="display:none;" title="Marks every request from your last downloaded Tango CSV as Paid. Only use after Tango accepted the order." onclick="markCsvBatchPaid('tango')">✅ Mark last Tango CSV as Paid</button>
         <input type="text" id="searchInput" class="search-input" placeholder="Search amount, date, email, referral code, or method…" oninput="onSearchInput()" onkeydown="if(event.key==='Enter')serverSearch()">
@@ -450,6 +451,7 @@
   const functions = getFunctions(app);
   const adminUpdateWithdrawalStatus = httpsCallable(functions, 'adminUpdateWithdrawalStatus');
   const adminPaypalPayFn = httpsCallable(functions, 'adminPaypalPay', { timeout: 540000 });
+  const adminTangoPayFn = httpsCallable(functions, 'adminTangoPay', { timeout: 540000 });
 
   // ── State ──────────────────────────────────────────────────────────────
   let allRequests = [];       // every withdrawalRequests doc, joined with nickname + referralCode
@@ -1513,6 +1515,59 @@
     }
   };
 
+  // ── Pay ticked Tango requests through the Tango API (Dec 29, 2026) ──────
+  // Same idea as "Pay via PayPal API" above: pending Tango rows ticked To Be Paid AND Referral fraud checked. The server re-validates
+  // each player, places ONE Tango order per request (externalRefID = request id, looked up first so it cannot pay twice; gift card or
+  // Venmo as the player chose) and marks a request Paid ONLY when Tango says COMPLETE. Always checks first and waits for confirmation.
+  // A row Tango has not finished stays "approved_unpaid": click again later to re-check it. Do not use the row's Mark Paid for these.
+  let tangoPaying = false;
+  function tangoErrText(e) {
+    const m = (e && e.message) || String(e);
+    return /switched off|adminButtonEnabled/.test(m) ? 'Tango API payments are switched OFF (adminConfig/tango.adminButtonEnabled). Nothing was sent.' : m;
+  }
+  window.payTangoViaApi = async () => {
+    if (tangoPaying) return;
+    await enrichPromise;
+    // Pending rows ticked To Be Paid, plus rows an earlier click left approved_unpaid with a Tango order (re-check / retry; never a second order).
+    const sel = allRequests.filter(r => r.payoutMethod === 'tango' && r.toBePaid && (r.status === 'pending' || (r.status === 'approved_unpaid' && r.tangoOrder)));
+    if (!sel.length) { showToast('No Tango requests ticked To Be Paid.', 'error'); return; }
+    const byId = new Map(sel.map(r => [r.id, r]));
+    const ids = sel.map(r => r.id);
+    tangoPaying = true;
+    const btn = document.getElementById('tangoApiBtn');
+    const oldLabel = btn ? btn.textContent : '';
+    try {
+      if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+      let check;
+      try { check = (await adminTangoPayFn({ requestIds: ids, dryRun: true })).data; }
+      catch (e) { alert('Check failed: ' + tangoErrText(e)); return; }
+      const ready = check.rows.filter(x => x.outcome === 'would_pay');
+      const readyTotal = Math.round(ready.reduce((a, x) => a + (x.netUsd || 0) * 100, 0)) / 100;
+      const venmoN = ready.filter(x => x.rail === 'venmo').length;
+      const notReady = check.rows.filter(x => x.outcome !== 'would_pay');
+      if (!ready.length) { alert('Nothing is ready to pay.\n\n' + apiSummary(check, byId)); return; }
+      let msg = `PAY ${ready.length} Tango request(s), $${readyTotal.toFixed(2)} total (${ready.length - venmoN} gift card, ${venmoN} Venmo), through the Tango API?\n\nThis sends real money now. Each request is marked Paid only when Tango confirms the order is complete.`;
+      if (notReady.length) msg += `\n\n${notReady.length} will NOT be sent:\n` + apiSummary({ rows: notReady }, byId);
+      if (!confirm(msg)) return;
+      if (btn) btn.textContent = `Paying ${ready.length}...`;
+      let res;
+      try { res = (await adminTangoPayFn({ requestIds: ready.map(x => x.requestId), dryRun: false })).data; }
+      catch (e) { alert('The payment call failed or timed out: ' + tangoErrText(e) + '\n\nSome orders may already have been placed. Reload the page and click the button again: it looks each order up at Tango first and never pays twice.'); return; }
+      const c = res.counts || {};
+      let out = `Paid ${c.paid || 0} ($${(res.paidNetUsd || 0).toFixed(2)}).`;
+      ['sent_pending', 'failed', 'flagged', 'skipped', 'not_attempted'].forEach(k => { if (c[k]) out += ` ${API_OUTCOME_LABEL[k].replace('PayPal', 'Tango')}: ${c[k]}.`; });
+      if (res.stoppedEarly) out += `\n\nRUN STOPPED: ${res.stoppedEarly}`;
+      const problems = res.rows.filter(x => x.outcome !== 'paid');
+      if (problems.length) out += '\n\nNeeds a look:\n' + apiSummary({ rows: problems }, byId);
+      console.log(out);
+      alert(out);
+      await loadAll();
+    } finally {
+      tangoPaying = false;
+      if (btn) { btn.disabled = false; btn.textContent = oldLabel; }
+    }
+  };
+
   // ── Tango bulk-send CSV ────────────────────────────────────────────────
   // Added Oct 25, 2026. Same rules as the PayPal export: PENDING + Tango +
   // "To Be Paid" ticked, ignores the tab/search filters, amount = NET payout
@@ -1637,6 +1692,8 @@
     const api = document.getElementById('paypalApiBtn');
     if (api) api.style.display = currentMethod === 'tango' ? 'none' : '';
     if (tg) tg.style.display = currentMethod === 'paypal' ? 'none' : '';
+    const tapi = document.getElementById('tangoApiBtn');
+    if (tapi) tapi.style.display = currentMethod === 'paypal' ? 'none' : '';
   }
   let batchPaying = false;
   window.markCsvBatchPaid = async (method = 'paypal') => {
