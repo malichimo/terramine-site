@@ -353,6 +353,7 @@
       <div class="table-header-right">
         <button class="nav-btn" id="paypalCsvBtn" title="Download a PayPal mass-pay CSV of every PENDING PayPal request whose To Be Paid box is ticked (ignores the tab/search filters)" onclick="downloadPaypalMassPayCsv()">📥 PayPal CSV</button>
         <button class="nav-btn" id="paypalPaidBtn" style="display:none;" title="Marks every request from your last downloaded PayPal CSV as Paid. Only use after PayPal accepted the file." onclick="markCsvBatchPaid('paypal')">✅ Mark last CSV as Paid</button>
+        <button class="nav-btn" id="paypalApiBtn" title="Pays every PENDING PayPal request that is ticked To Be Paid and Referral fraud checked, directly through the PayPal API. Checks first and asks you to confirm. A request is marked Paid only when PayPal confirms it." onclick="payPaypalViaApi()">⚡ Pay via PayPal API</button>
         <button class="nav-btn" id="tangoCsvBtn" style="display:none;" title="Download a Tango bulk-send CSV of every PENDING Tango request whose To Be Paid box is ticked (ignores the tab/search filters)" onclick="downloadTangoCsv()">📥 Tango CSV</button>
         <button class="nav-btn" id="tangoPaidBtn" style="display:none;" title="Marks every request from your last downloaded Tango CSV as Paid. Only use after Tango accepted the order." onclick="markCsvBatchPaid('tango')">✅ Mark last Tango CSV as Paid</button>
         <input type="text" id="searchInput" class="search-input" placeholder="Search amount, date, email, referral code, or method…" oninput="onSearchInput()" onkeydown="if(event.key==='Enter')serverSearch()">
@@ -448,6 +449,7 @@
   const auth = getAuth(app);
   const functions = getFunctions(app);
   const adminUpdateWithdrawalStatus = httpsCallable(functions, 'adminUpdateWithdrawalStatus');
+  const adminPaypalPayFn = httpsCallable(functions, 'adminPaypalPay', { timeout: 540000 });
 
   // ── State ──────────────────────────────────────────────────────────────
   let allRequests = [];       // every withdrawalRequests doc, joined with nickname + referralCode
@@ -1447,6 +1449,70 @@
     toastTimer = setTimeout(() => { t.className = 'toast'; }, 15000);
   };
 
+  // ── Pay ticked PayPal requests through the PayPal API (Dec 23, 2026) ──────
+  // Replaces the CSV upload + "Mark as Paid" guess. Same rows as the CSV button (pending, PayPal, To Be Paid ticked), but the
+  // server also requires Referral fraud checked, re-validates each player, sends ONE PayPal payout per request and marks a request
+  // Paid ONLY when PayPal confirms it. Always runs a check first (nothing is sent), shows the list, and waits for your confirmation.
+  // Anything PayPal has not finished stays "approved_unpaid": click the button again later to re-check it (it never pays twice).
+  const API_OUTCOME_LABEL = {
+    paid: 'PAID', sent_pending: 'sent, PayPal still processing', unclaimed: 'UNCLAIMED (no PayPal account for that email)',
+    failed: 'FAILED', flagged: 'NOT SENT (check failed)', skipped: 'skipped', not_attempted: 'not attempted (run stopped)', would_pay: 'ready',
+  };
+  let apiPaying = false;
+  function apiErrText(e) {
+    const m = (e && e.message) || String(e);
+    return /switched off|adminButtonEnabled/.test(m) ? 'PayPal API payments are switched OFF (adminConfig/paypalPayouts.adminButtonEnabled). Nothing was sent.' : m;
+  }
+  function apiSummary(res, byId) {
+    const lines = res.rows.map(x => {
+      const r = byId.get(x.requestId) || {};
+      const who = x.code || r.referralCode || x.requestId;
+      return `${who}  $${(x.netUsd ?? 0).toFixed(2)}  ${API_OUTCOME_LABEL[x.outcome] || x.outcome}${x.note ? ' - ' + x.note : ''}`;
+    });
+    return lines.join('\n');
+  }
+  window.payPaypalViaApi = async () => {
+    if (apiPaying) return;
+    await enrichPromise;
+    // Pending rows ticked To Be Paid, plus rows an earlier click left approved_unpaid (re-check only; never a second payout).
+    const sel = allRequests.filter(r => r.payoutMethod === 'paypal' && r.toBePaid && (r.status === 'pending' || (r.status === 'approved_unpaid' && r.paypalPayout)));
+    if (!sel.length) { showToast('No PayPal requests ticked To Be Paid.', 'error'); return; }
+    const byId = new Map(sel.map(r => [r.id, r]));
+    const ids = sel.map(r => r.id);
+    apiPaying = true;
+    const btn = document.getElementById('paypalApiBtn');
+    const oldLabel = btn ? btn.textContent : '';
+    try {
+      if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+      let check;
+      try { check = (await adminPaypalPayFn({ requestIds: ids, dryRun: true })).data; }
+      catch (e) { alert('Check failed: ' + apiErrText(e)); return; }
+      const ready = check.rows.filter(x => x.outcome === 'would_pay');
+      const readyTotal = Math.round(ready.reduce((a, x) => a + (x.netUsd || 0) * 100, 0)) / 100;
+      const notReady = check.rows.filter(x => x.outcome !== 'would_pay');
+      if (!ready.length) { alert('Nothing is ready to pay.\n\n' + apiSummary(check, byId)); return; }
+      let msg = `PAY ${ready.length} PayPal request(s), $${readyTotal.toFixed(2)} total, through the PayPal API?\n\nThis sends real money now. Each request is marked Paid only when PayPal confirms it.`;
+      if (notReady.length) msg += `\n\n${notReady.length} will NOT be sent:\n` + apiSummary({ rows: notReady }, byId);
+      if (!confirm(msg)) return;
+      if (btn) btn.textContent = `Paying ${ready.length}...`;
+      let res;
+      try { res = (await adminPaypalPayFn({ requestIds: ready.map(x => x.requestId), dryRun: false })).data; }
+      catch (e) { alert('The payment call failed or timed out: ' + apiErrText(e) + '\n\nSome requests may already have been sent. Reload the page and click the button again: it only re-checks requests PayPal already has and never pays twice.'); return; }
+      const c = res.counts || {};
+      let out = `Paid ${c.paid || 0} ($${(res.paidNetUsd || 0).toFixed(2)}).`;
+      ['sent_pending', 'unclaimed', 'failed', 'flagged', 'skipped', 'not_attempted'].forEach(k => { if (c[k]) out += ` ${API_OUTCOME_LABEL[k]}: ${c[k]}.`; });
+      if (res.stoppedEarly) out += `\n\nRUN STOPPED: ${res.stoppedEarly}`;
+      const problems = res.rows.filter(x => x.outcome !== 'paid');
+      if (problems.length) out += '\n\nNeeds a look:\n' + apiSummary({ rows: problems }, byId);
+      console.log(out);
+      alert(out);
+      await loadAll();
+    } finally {
+      apiPaying = false;
+      if (btn) { btn.disabled = false; btn.textContent = oldLabel; }
+    }
+  };
+
   // ── Tango bulk-send CSV ────────────────────────────────────────────────
   // Added Oct 25, 2026. Same rules as the PayPal export: PENDING + Tango +
   // "To Be Paid" ticked, ignores the tab/search filters, amount = NET payout
@@ -1568,6 +1634,8 @@
   function updateCsvButtons() {
     const pp = document.getElementById('paypalCsvBtn'), tg = document.getElementById('tangoCsvBtn');
     if (pp) pp.style.display = currentMethod === 'tango' ? 'none' : '';
+    const api = document.getElementById('paypalApiBtn');
+    if (api) api.style.display = currentMethod === 'tango' ? 'none' : '';
     if (tg) tg.style.display = currentMethod === 'paypal' ? 'none' : '';
   }
   let batchPaying = false;
