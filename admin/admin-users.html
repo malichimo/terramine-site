@@ -1385,12 +1385,21 @@
       if (user.pioneerMemberSince) metaParts.push('Member since ' + shortDate(user.pioneerMemberSince));
       if (user.pioneerGrantedBy) metaParts.push('granted by ' + escHtml(user.pioneerGrantedBy));
       const notesHtml = user.pioneerNotes ? escHtml(user.pioneerNotes) : '';
+      // Subscription details written by the server (pioneerPayPal.ts / pioneerApple.ts).
+      // Shown so support can find the PayPal subscription (search by ID in the
+      // PayPal Subscriptions dashboard) or Apple transaction without guessing.
+      const subParts = [];
+      if (user.pioneerSource) subParts.push('Source: ' + escHtml(String(user.pioneerSource)));
+      if (user.pioneerSubscriptionId) subParts.push('Subscription ID: <span style="user-select:all;font-family:monospace;color:var(--text);">' + escHtml(String(user.pioneerSubscriptionId)) + '</span>');
+      if (user.pioneerSubscriptionStatus) subParts.push('Status: ' + escHtml(String(user.pioneerSubscriptionStatus)));
+      if (user.pioneerEndsAt) subParts.push('Next billing / ends: ' + shortDate(user.pioneerEndsAt));
       return `
         <div class="pioneer-row" id="pioneerRow">
           <div class="pioneer-info">
             <div class="pioneer-title">⭐ This account is a Pioneer Club member</div>
             <div class="pioneer-desc">Manually granted -- no automated PayPal renewal check yet, so revoke by hand if membership lapses.</div>
             ${notesHtml ? `<div class="pioneer-meta">Notes: ${notesHtml}</div>` : ''}
+            ${subParts.length ? `<div class="pioneer-meta">${subParts.join(' &nbsp;·&nbsp; ')}</div>` : ''}
             ${metaParts.length ? `<div class="pioneer-meta">${metaParts.join(' &nbsp;·&nbsp; ')}</div>` : ''}
           </div>
           <button class="pioneer-btn do-revoke" onclick="togglePioneer('${user.id}', false)">Revoke Membership</button>
